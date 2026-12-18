@@ -1,0 +1,61 @@
+name: Build and Release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0"
+
+      - name: Build libghmcp.so (android/arm64)
+        working-directory: server
+        run: |
+          mkdir -p ../build-bins
+          go mod tidy
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../build-bins/libghmcp.so .
+
+      - name: Build libgh.so (gh CLI v2.108.0 android/arm64 + Android DNS patch)
+        run: |
+          git clone --depth 1 --branch v2.108.0 https://github.com/cli/cli.git /tmp/gh-cli
+          cp patches/gh_android_dns.go /tmp/gh-cli/cmd/gh/gh_android_dns.go
+          cd /tmp/gh-cli
+          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/build-bins/libgh.so" ./cmd/gh
+
+      - name: Build & sign APK
+        run: |
+          chmod +x android/build.sh
+          ./android/build.sh
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.0"
+          APK="android/build/gh-mcp-android-arm64.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "GH MCP Android $TAG" \
+              --notes "ARM64 Android APK with embedded Tailscale tsnet Funnel, gh CLI v2.108.0, and pure-Go Codespaces SSH."
+          fi

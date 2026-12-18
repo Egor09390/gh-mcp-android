@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.ghmcp"
+    package="io.egor.ghmcp"
     android:versionCode="1"
     android:versionName="1.0.0">
 
@@ -18,8 +18,7 @@
     <application
         android:allowBackup="false"
         android:extractNativeLibs="true"
-        android:label="@string/app_name"
-        android:theme="@style/AppTheme"
+        android:label="GH MCP"
         android:usesCleartextTraffic="true">
 
         <activity
@@ -39,7 +38,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Persistent local GitHub MCP server exposed over embedded Tailscale tsnet Funnel" />
+                android:value="persistent_github_mcp_tunnel" />
         </service>
 
         <receiver

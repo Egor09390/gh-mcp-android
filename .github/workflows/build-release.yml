@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,6 +17,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
+
+      - name: Build libghmcp.so (android/arm64)
+        working-directory: server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: android
+          GOARCH: arm64
+        run: |
+          go mod tidy
+          go build -trimpath -ldflags="-s -w" -o libghmcp.so .
+
+      - name: Build patched libgh.so (cli/cli v2.108.0 android/arm64)
+        env:
+          CGO_ENABLED: "0"
+          GOOS: android
+          GOARCH: arm64
+          GOTOOLCHAIN: auto
+        run: |
+          git clone --depth 1 --branch v2.108.0 https://github.com/cli/cli.git /tmp/gh-cli
+          cp patches/gh_android_dns.go /tmp/gh-cli/cmd/gh/android_dns.go
+          cd /tmp/gh-cli
+          go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/server/libgh.so" ./cmd/gh
 
       - uses: actions/setup-java@v4
         with:
@@ -27,21 +49,7 @@ jobs:
         with:
           packages: "platforms;android-36 build-tools;36.0.0"
 
-      - name: Build libghmcp.so (android/arm64)
-        working-directory: server
-        run: |
-          mkdir -p ../build-bins
-          go mod tidy
-          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../build-bins/libghmcp.so .
-
-      - name: Build libgh.so (gh CLI v2.108.0 android/arm64 + Android DNS patch)
-        run: |
-          git clone --depth 1 --branch v2.108.0 https://github.com/cli/cli.git /tmp/gh-cli
-          cp patches/gh_android_dns.go /tmp/gh-cli/cmd/gh/gh_android_dns.go
-          cd /tmp/gh-cli
-          CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/build-bins/libgh.so" ./cmd/gh
-
-      - name: Build & sign APK
+      - name: Build APK
         run: |
           chmod +x android/build.sh
           ./android/build.sh
@@ -50,12 +58,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0"
-          APK="android/build/gh-mcp-android-arm64.apk"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
-          else
-            gh release create "$TAG" "$APK" \
-              --title "GH MCP Android $TAG" \
-              --notes "ARM64 Android APK with embedded Tailscale tsnet Funnel, gh CLI v2.108.0, and pure-Go Codespaces SSH."
-          fi
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" android/build/gh-mcp-android-arm64.apk \
+            --title "GH MCP Android $TAG" \
+            --notes "ARM64 APK with embedded Tailscale tsnet Funnel, GitHub CLI v2.108.0 (Android DNS patched), and pure-Go Codespaces SSH." \
+            --latest

@@ -74,7 +74,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "codespace_file",
-		"description": "Read or write a file inside a GitHub Codespace without escaping issues.",
+		"description": "Read or write a file inside a GitHub Codespace without shell escaping issues.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

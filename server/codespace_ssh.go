@@ -50,6 +50,12 @@ func (d dummyAddr) String() string  { return string(d) }
 
 var keyGenMu sync.Mutex
 
+// Use a custom key filename (NOT "codespaces.auto"): gh's selectSSHKeys() checks
+// if -i matches automaticPrivateKeyPath and unconditionally invokes external
+// ssh-keygen (missing on Android) when it does. Any other filename passed via -i
+// is trusted directly by gh without touching ssh-keygen or ssh.
+const customKeyFilename = "id_ed25519_ghmcp"
+
 func ensureCodespaceSSHKey(homeDir string) (privPath string, signer ssh.Signer, err error) {
 	keyGenMu.Lock()
 	defer keyGenMu.Unlock()
@@ -58,7 +64,7 @@ func ensureCodespaceSSHKey(homeDir string) (privPath string, signer ssh.Signer, 
 	if err := os.MkdirAll(sshDir, 0700); err != nil {
 		return "", nil, err
 	}
-	privPath = filepath.Join(sshDir, "codespaces.auto")
+	privPath = filepath.Join(sshDir, customKeyFilename)
 	pubPath := privPath + ".pub"
 
 	if raw, err := os.ReadFile(privPath); err == nil {
@@ -157,7 +163,7 @@ func execViaGhStdio(ctx context.Context, cfg ServerConfig, codespace, privPath s
 		User:            user,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         30 * time.Second,
+		Timeout:         90 * time.Second,
 	}
 
 	c, chans, reqs, err := ssh.NewClientConn(conn, "codespace", sshCfg)

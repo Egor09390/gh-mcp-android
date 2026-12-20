@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,18 +19,14 @@ const (
 	defaultRepoSlug  = "Egor09390/gh-mcp-android"
 	defaultModuleDir = "/data/adb/modules/gh-mcp"
 	ksuAssetName     = "gh-mcp-ksu-arm64.zip"
+	ghWebHost        = "https://github.com"
+	ghAPIHost        = "https://api.github.com"
 )
 
 type releaseInfo struct {
-	TagName string `json:"tag_name"`
-	Name    string `json:"name"`
-	Body    string `json:"body"`
-	HTMLURL string `json:"html_url"`
-	Assets  []struct {
-		Name               string `json:"name"`
-		BrowserDownloadURL string `json:"browser_download_url"`
-		Size               int64  `json:"size"`
-	} `json:"assets"`
+	TagName  string
+	AssetURL string
+	HTMLURL  string
 }
 
 type updateCheckResult struct {
@@ -37,18 +34,80 @@ type updateCheckResult struct {
 	Latest    string `json:"latest"`
 	HasUpdate bool   `json:"has_update"`
 	AssetURL  string `json:"asset_url,omitempty"`
-	AssetSize int64  `json:"asset_size,omitempty"`
 	Release   string `json:"release_url,omitempty"`
-	Notes     string `json:"notes,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
-func fetchLatestRelease(ctx context.Context) (*releaseInfo, error) {
+func repoSlug() string {
 	repo := strings.TrimSpace(os.Getenv("GH_MCP_REPO"))
 	if repo == "" {
-		repo = defaultRepoSlug
+		return defaultRepoSlug
 	}
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
+	return repo
+}
+
+// fetchLatestRelease resolves the latest tag via the web release redirect,
+// avoiding anonymous REST API IP rate limits (HTTP 403) on shared VPN exits.
+func fetchLatestRelease(ctx context.Context) (*releaseInfo, error) {
+	repo := repoSlug()
+	latestURL := ghWebHost + "/" + repo + "/releases/latest"
+
+	client := &http.Client{
+		Timeout: 25 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, latestURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "gh-mcp-ksu/"+appVersion)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	_ = resp.Body.Close()
+
+	if resp.StatusCode == http.StatusMethodNotAllowed {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "gh-mcp-ksu/"+appVersion)
+		resp, err = client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		_ = resp.Body.Close()
+	}
+
+	loc := resp.Header.Get("Location")
+	if loc != "" {
+		const marker = "/releases/tag/"
+		if idx := strings.Index(loc, marker); idx != -1 {
+			tag := strings.TrimSpace(loc[idx+len(marker):])
+			if q := strings.IndexAny(tag, "?#"); q != -1 {
+				tag = tag[:q]
+			}
+			tag = strings.Trim(tag, "/")
+			if tag != "" {
+				return &releaseInfo{
+					TagName:  tag,
+					AssetURL: fmt.Sprintf("%s/%s/releases/download/%s/%s", ghWebHost, repo, tag, ksuAssetName),
+					HTMLURL:  fmt.Sprintf("%s/%s/releases/tag/%s", ghWebHost, repo, tag),
+				}, nil
+			}
+		}
+	}
+
+	return fetchLatestReleaseAPI(ctx, repo)
+}
+
+func fetchLatestReleaseAPI(ctx context.Context, repo string) (*releaseInfo, error) {
+	url := fmt.Sprintf("%s/repos/%s/releases/latest", ghAPIHost, repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -68,14 +127,29 @@ func fetchLatestRelease(ctx context.Context) (*releaseInfo, error) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return nil, fmt.Errorf("github api %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
-	var rel releaseInfo
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+	var raw struct {
+		TagName string `json:"tag_name"`
+		HTMLURL string `json:"html_url"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, err
 	}
-	return &rel, nil
+	rel := &releaseInfo{TagName: raw.TagName, HTMLURL: raw.HTMLURL}
+	for _, a := range raw.Assets {
+		if a.Name == ksuAssetName {
+			rel.AssetURL = a.BrowserDownloadURL
+			break
+		}
+	}
+	return rel, nil
 }
 
 func runCheckUpdate() int {
+	log.SetOutput(io.Discard)
 	setupAndroidNetworkEnv()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -89,20 +163,14 @@ func runCheckUpdate() int {
 	}
 	res.Latest = rel.TagName
 	res.Release = rel.HTMLURL
-	res.Notes = rel.Body
-	for _, a := range rel.Assets {
-		if a.Name == ksuAssetName {
-			res.AssetURL = a.BrowserDownloadURL
-			res.AssetSize = a.Size
-			break
-		}
-	}
-	res.HasUpdate = res.AssetURL != "" && rel.TagName != "" && rel.TagName != appVersion
+	res.AssetURL = rel.AssetURL
+	res.HasUpdate = rel.AssetURL != "" && rel.TagName != "" && rel.TagName != appVersion
 	_ = json.NewEncoder(os.Stdout).Encode(res)
 	return 0
 }
 
 func runSelfUpdate() int {
+	log.SetOutput(io.Discard)
 	setupAndroidNetworkEnv()
 	modDir := strings.TrimSpace(os.Getenv("MODDIR"))
 	if modDir == "" {
@@ -129,21 +197,14 @@ func runSelfUpdate() int {
 	if err != nil {
 		return fail(fmt.Errorf("fetch release: %w", err))
 	}
-	var dlURL string
-	for _, a := range rel.Assets {
-		if a.Name == ksuAssetName {
-			dlURL = a.BrowserDownloadURL
-			break
-		}
-	}
-	if dlURL == "" {
+	if rel.AssetURL == "" {
 		return fail(fmt.Errorf("asset %s not found in release %s", ksuAssetName, rel.TagName))
 	}
 
 	tmpZip := filepath.Join(dataDir, ".update.zip")
 	defer os.Remove(tmpZip)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, dlURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rel.AssetURL, nil)
 	if err != nil {
 		return fail(err)
 	}

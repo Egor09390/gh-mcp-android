@@ -3,320 +3,633 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>GH MCP · KernelSU</title>
+<title>GH MCP</title>
 <style>
   :root {
-    --bg: #090c12;
-    --surface: #121722;
-    --surface-2: #182030;
-    --border: rgba(255,255,255,0.08);
-    --text: #f1f5f9;
-    --muted: #94a3b8;
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --surface-soft: #eef2f7;
+    --border: rgba(15, 23, 42, 0.07);
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-text: #ffffff;
     --green: #10b981;
-    --green-soft: rgba(16,185,129,0.16);
-    --blue: #3b82f6;
-    --blue-soft: rgba(59,130,246,0.18);
-    --violet: #8b5cf6;
-    --violet-soft: rgba(139,92,246,0.18);
+    --green-bg: rgba(16, 185, 129, 0.12);
     --amber: #f59e0b;
-    --amber-soft: rgba(245,158,11,0.16);
+    --amber-bg: rgba(245, 158, 11, 0.14);
+    --blue: #2563eb;
+    --blue-bg: rgba(37, 99, 235, 0.12);
     --red: #ef4444;
-    --red-soft: rgba(239,68,68,0.16);
-    --radius: 16px;
+    --red-bg: rgba(239, 68, 68, 0.12);
+    --shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    --sheet-bg: #ffffff;
+    --input-bg: #f1f5f9;
+    --backdrop: rgba(15, 23, 42, 0.42);
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0e14;
+      --surface: #151a24;
+      --surface-soft: #1d2433;
+      --border: rgba(255, 255, 255, 0.07);
+      --text: #f8fafc;
+      --muted: #8b98ad;
+      --accent: #3b82f6;
+      --accent-text: #ffffff;
+      --green: #34d399;
+      --green-bg: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.15);
+      --blue: #60a5fa;
+      --blue-bg: rgba(96, 165, 250, 0.15);
+      --red: #f87171;
+      --red-bg: rgba(248, 113, 113, 0.14);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+      --sheet-bg: #151a24;
+      --input-bg: #0f131b;
+      --backdrop: rgba(0, 0, 0, 0.62);
+    }
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   html, body {
-    margin: 0; padding: 0;
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
     line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
   }
-  .app {
-    max-width: 560px;
+
+  .wrap {
+    max-width: 460px;
+    min-height: 100dvh;
     margin: 0 auto;
-    padding: max(20px, env(safe-area-inset-top)) 14px max(28px, env(safe-area-inset-bottom));
+    padding: max(22px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
   }
-  .header {
+
+  /* Top bar */
+  .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 24px;
   }
+
   .brand {
     display: flex;
     align-items: center;
     gap: 10px;
   }
-  .logo {
-    width: 38px; height: 38px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #2563eb, #7c3aed);
-    display: flex; align-items: center; justify-content: center;
-    font-weight: 800; font-size: 15px; letter-spacing: -0.5px;
-    box-shadow: 0 6px 20px rgba(124,58,237,0.35);
-  }
-  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
-  .brand .sub { font-size: 11px; color: var(--muted); }
-  .badge {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 6px 11px; border-radius: 999px;
-    font-size: 12px; font-weight: 600;
-    background: var(--surface-2); border: 1px solid var(--border);
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .badge.ready { background: var(--green-soft); color: #6ee7b7; border-color: rgba(16,185,129,0.35); }
-  .badge.ready .dot { background: var(--green); box-shadow: 0 0 10px var(--green); }
-  .badge.starting { background: var(--amber-soft); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
-  .badge.starting .dot { background: var(--amber); }
-  .badge.action { background: var(--blue-soft); color: #93c5fd; border-color: rgba(59,130,246,0.4); }
-  .badge.action .dot { background: var(--blue); }
-  .badge.stopped, .badge.error { background: var(--red-soft); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
-  .badge.stopped .dot, .badge.error .dot { background: var(--red); }
 
-  .tabs {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 6px; padding: 5px;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 14px; margin-bottom: 14px;
+  .brand-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
   }
-  .tab {
-    border: 0; background: transparent; color: var(--muted);
-    padding: 9px 6px; border-radius: 10px;
-    font-weight: 600; font-size: 13px; cursor: pointer;
-    transition: background .15s, color .15s;
+
+  .ver-pill {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-soft);
+    padding: 3px 9px;
+    border-radius: 999px;
   }
-  .tab.active { background: var(--surface-2); color: var(--text); }
 
-  .pane { display: none; }
-  .pane.active { display: block; }
+  .icon-circle {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease, opacity .15s ease;
+  }
 
-  .card {
+  .icon-circle:active { transform: scale(0.93); }
+  .icon-circle svg { width: 20px; height: 20px; }
+
+  /* Center hero card */
+  .hero {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px;
-    margin-bottom: 12px;
-  }
-  .card-title {
-    font-size: 12px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.6px; color: var(--muted); margin-bottom: 8px;
-    display: flex; justify-content: space-between; align-items: center;
-  }
-  .status-line { font-size: 14px; font-weight: 600; color: var(--text); word-break: break-word; }
-  .meta-line { font-size: 12px; color: var(--muted); margin-top: 4px; }
-
-  .action-card {
-    background: linear-gradient(135deg, rgba(37,99,235,0.22), rgba(124,58,237,0.22));
-    border: 1px solid rgba(96,165,250,0.45);
+    border-radius: 28px;
+    padding: 30px 22px 24px;
+    text-align: center;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
   }
 
-  .mono-box {
-    background: #07090e;
+  .orb {
+    width: 72px;
+    height: 72px;
+    border-radius: 24px;
+    margin: 0 auto 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-soft);
+    color: var(--muted);
+    transition: background .25s ease, color .25s ease;
+  }
+
+  .orb svg { width: 32px; height: 32px; }
+  .orb.ready { background: var(--green-bg); color: var(--green); }
+  .orb.starting { background: var(--amber-bg); color: var(--amber); animation: pulse 1.8s ease-in-out infinite; }
+  .orb.action { background: var(--blue-bg); color: var(--blue); }
+  .orb.error { background: var(--red-bg); color: var(--red); }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.05); opacity: 0.78; }
+  }
+
+  .hero-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.35px;
+    margin: 0 0 6px;
+  }
+
+  .hero-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 0 0 24px;
+    min-height: 20px;
+  }
+
+  /* Primary hero button */
+  .primary-btn {
+    width: 100%;
+    border: 0;
+    border-radius: 18px;
+    padding: 15px 18px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform .12s ease, opacity .15s ease, background .2s ease;
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .primary-btn:active { transform: scale(0.98); }
+  .primary-btn:disabled { opacity: 0.55; cursor: default; }
+
+  .primary-btn.stop-style {
+    background: var(--surface-soft);
+    color: var(--text);
+  }
+
+  .primary-btn.green-style {
+    background: var(--green);
+    color: #052e1e;
+  }
+
+  .sub-link-btn {
+    margin-top: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+
+  /* Secondary 2-button grid */
+  .quick-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .tile-btn {
+    position: relative;
     border: 1px solid var(--border);
-    border-radius: 11px;
-    padding: 10px 11px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 22px;
+    padding: 18px 14px;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform .12s ease, opacity .15s ease;
+  }
+
+  .tile-btn:active { transform: scale(0.97); }
+  .tile-btn:disabled { opacity: 0.45; cursor: default; }
+
+  .tile-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--surface-soft);
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .tile-icon svg { width: 19px; height: 19px; }
+  .tile-icon.accent { background: var(--blue-bg); color: var(--blue); }
+  .tile-icon.green { background: var(--green-bg); color: var(--green); }
+
+  .tile-label {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.15px;
+  }
+
+  .tile-hint {
     font-size: 12px;
-    color: #86efac;
-    word-break: break-all;
-    user-select: all;
+    color: var(--muted);
+    margin-top: -6px;
   }
 
-  .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  .btn {
-    flex: 1; min-width: 110px;
-    border: 0; border-radius: 12px;
-    padding: 11px 14px;
-    font-weight: 600; font-size: 13px; color: #fff;
-    cursor: pointer; text-align: center;
-    transition: opacity .15s, transform .08s;
+  .upd-dot {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--blue-bg);
+    display: none;
   }
-  .btn:active { transform: scale(0.98); }
-  .btn:disabled { opacity: 0.5; }
-  .btn-green { background: #059669; }
-  .btn-blue { background: #2563eb; }
-  .btn-violet { background: #7c3aed; }
-  .btn-red { background: #dc2626; }
-  .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+  .upd-dot.visible { display: block; }
 
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-  .input-wrap { display: flex; gap: 6px; }
+  /* Settings bottom sheet */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--backdrop);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    z-index: 40;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .sheet {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    max-width: 480px;
+    max-height: 88dvh;
+    margin: 0 auto;
+    background: var(--sheet-bg);
+    border-top-left-radius: 28px;
+    border-top-right-radius: 28px;
+    border-top: 1px solid var(--border);
+    padding: 12px 20px max(24px, env(safe-area-inset-bottom));
+    transform: translateY(105%);
+    transition: transform .26s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50;
+    overflow-y: auto;
+  }
+  .sheet.open { transform: translateY(0); }
+
+  .grabber {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 0 auto 16px;
+  }
+
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+  }
+
+  .sheet-title {
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .field { margin-bottom: 16px; }
+  .field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 8px;
+  }
+
   input[type="text"], input[type="password"] {
     width: 100%;
-    background: #0a0d14;
+    background: var(--input-bg);
     color: var(--text);
     border: 1px solid var(--border);
-    border-radius: 11px;
-    padding: 10px 12px;
-    font-size: 13px;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 14px;
     outline: none;
   }
-  input:focus { border-color: var(--blue); }
-  .icon-btn {
-    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-    border-radius: 11px; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  input:focus { border-color: var(--accent); }
+
+  .mini-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    color: var(--text);
+    border-radius: 14px;
+    padding: 0 13px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
     white-space: nowrap;
   }
 
-  .switch-row {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 6px 0;
+  /* iOS / One UI style toggle */
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--input-bg);
+    border-radius: 16px;
+    padding: 13px 14px;
+    margin-bottom: 16px;
   }
-  .switch-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--violet); }
+  .toggle-label { font-size: 14px; font-weight: 600; }
+  .toggle-sub { font-size: 12px; color: var(--muted); }
 
-  .log-box {
-    background: #06080c;
+  .switch {
+    position: relative;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: background .2s;
+    cursor: pointer;
+  }
+  .slider::before {
+    content: "";
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    left: 3px;
+    top: 3px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    transition: transform .2s;
+  }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+
+  /* Collapsible advanced section */
+  details.adv {
+    margin-bottom: 18px;
+    background: var(--input-bg);
+    border-radius: 16px;
+    padding: 12px 14px;
+  }
+  details.adv summary {
+    list-style: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  details.adv summary::-webkit-details-marker { display: none; }
+  details.adv[open] summary { margin-bottom: 14px; color: var(--text); }
+
+  .adv-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .adv-btn {
+    flex: 1;
+    min-width: 120px;
     border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .log-panel {
+    margin-top: 12px;
+    display: none;
+  }
+  .log-panel.open { display: block; }
+  .log-pre {
+    background: #090c12;
+    color: #cbd5e1;
     border-radius: 12px;
     padding: 10px;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
-    line-height: 1.45;
-    color: #cbd5e1;
-    height: 56vh;
+    line-height: 1.4;
+    max-height: 220px;
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    user-select: text;
+    margin: 0 0 8px;
   }
 
   .toast {
-    position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom));
-    transform: translateX(-50%) translateY(20px);
-    background: #1e293b; color: #fff; border: 1px solid rgba(255,255,255,0.14);
-    padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-    opacity: 0; pointer-events: none; transition: all .2s; z-index: 99;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(18px);
+    background: #1e293b;
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: all .2s ease;
+    z-index: 90;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.28);
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
-<div class="app">
-  <div class="header">
+<div class="wrap">
+  <header class="topbar">
     <div class="brand">
-      <div class="logo">GH</div>
-      <div>
-        <h1>GH MCP</h1>
-        <div class="sub" id="verSub">KernelSU · Zero APK</div>
-      </div>
+      <span class="brand-title">GH MCP</span>
+      <span class="ver-pill" id="verPill">…</span>
     </div>
-    <div class="badge stopped" id="statusBadge">
-      <span class="dot"></span>
-      <span id="badgeText">Loading</span>
+    <button class="icon-circle" id="btnOpenSettings" aria-label="Настройки">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+  </header>
+
+  <main class="hero">
+    <div class="orb" id="statusOrb">
+      <svg id="orbIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+        <line x1="12" y1="2" x2="12" y2="12"/>
+      </svg>
+    </div>
+    <h1 class="hero-title" id="heroTitle">Загрузка…</h1>
+    <p class="hero-sub" id="heroSub">Проверяем состояние</p>
+    <button class="primary-btn" id="btnMain">Включить</button>
+    <button class="sub-link-btn" id="btnSubAction" style="display:none"></button>
+  </main>
+
+  <section class="quick-grid">
+    <button class="tile-btn" id="btnCopyUrl" disabled>
+      <div class="tile-icon green">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="3"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+      </div>
+      <div class="tile-label" id="copyLabel">Ссылка</div>
+      <div class="tile-hint" id="copyHint">Скопировать для ИИ</div>
+    </button>
+
+    <button class="tile-btn" id="btnUpdate">
+      <span class="upd-dot" id="updDot"></span>
+      <div class="tile-icon accent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"/>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+        </svg>
+      </div>
+      <div class="tile-label" id="updLabel">Обновить</div>
+      <div class="tile-hint" id="updHint">Без перезагрузки</div>
+    </button>
+  </section>
+</div>
+
+<!-- Settings Sheet -->
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet">
+  <div class="grabber"></div>
+  <div class="sheet-head">
+    <h2 class="sheet-title">Настройки</h2>
+    <button class="close-btn" id="btnCloseSettings" aria-label="Закрыть">✕</button>
+  </div>
+
+  <div class="field">
+    <label>Токен GitHub</label>
+    <div class="input-row">
+      <input type="password" id="inGhToken" placeholder="ghp_... или github_pat_...">
+      <button class="mini-btn" id="btnToggleToken">Показать</button>
     </div>
   </div>
 
-  <div class="tabs">
-    <button class="tab active" data-tab="dash">Панель</button>
-    <button class="tab" data-tab="cfg">Настройки</button>
-    <button class="tab" data-tab="logs">Логи</button>
+  <div class="toggle-row">
+    <div>
+      <div class="toggle-label">Автозапуск</div>
+      <div class="toggle-sub">Включать сам после перезагрузки</div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="inAutoStart" checked>
+      <span class="slider"></span>
+    </label>
   </div>
 
-  <!-- DASHBOARD -->
-  <div class="pane active" id="pane-dash">
-    <div class="card action-card" id="actionCard" style="display:none">
-      <div class="card-title"><span id="actionTitle">Требуется действие</span></div>
-      <div class="mono-box" id="actionUrlBox" style="color:#bfdbfe"></div>
-      <div class="btn-row">
-        <button class="btn btn-blue" id="btnOpenAction">Открыть в браузере</button>
-        <button class="btn btn-ghost" id="btnCopyAction">Копировать</button>
+  <details class="adv">
+    <summary>
+      <span>Дополнительно</span>
+      <span>▾</span>
+    </summary>
+
+    <div class="field">
+      <label>Секрет ссылки</label>
+      <div class="input-row">
+        <input type="text" id="inSecret" placeholder="автоматически">
+        <button class="mini-btn" id="btnGenSecret">Новый</button>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-title">
-        <span>Состояние демона</span>
-        <span id="pidLabel">PID —</span>
-      </div>
-      <div class="status-line" id="statusText">Загрузка...</div>
-      <div class="meta-line" id="metaLine">Tailscale tsnet Funnel · Root daemon</div>
-      <div class="btn-row">
-        <button class="btn btn-green" id="btnRestart">Старт / Рестарт</button>
-        <button class="btn btn-red" id="btnStop">Стоп</button>
-      </div>
+    <div class="field">
+      <label>Имя устройства в Tailscale</label>
+      <input type="text" id="inHost" placeholder="gh-mcp">
     </div>
 
-    <div class="card">
-      <div class="card-title"><span>MCP Endpoint (для Gemini)</span></div>
-      <div class="mono-box" id="mcpUrlBox">(не готов)</div>
-      <div class="btn-row">
-        <button class="btn btn-green" id="btnCopyUrl">Копировать URL</button>
-        <button class="btn btn-ghost" id="btnOpenHealth">Тест /health</button>
-      </div>
+    <div class="field">
+      <label>Ключ входа Tailscale (необязательно)</label>
+      <input type="password" id="inAuthKey" placeholder="Оставьте пустым для входа через браузер">
     </div>
 
-    <div class="card">
-      <div class="card-title">
-        <span>Обновление на лету</span>
-        <span id="updBadge">Без ребута</span>
-      </div>
-      <div class="status-line" id="updStatus">Нажми «Проверить» или сразу «Обновить»</div>
-      <div class="meta-line" id="updMeta">Подменяет бинарники и WebUI за ~3 сек и перезапускает только демон.</div>
-      <div class="btn-row">
-        <button class="btn btn-ghost" id="btnCheckUpd">Проверить</button>
-        <button class="btn btn-violet" id="btnHotUpd">Обновить на лету</button>
-      </div>
+    <div class="adv-actions">
+      <button class="adv-btn" id="btnRestart">Перезапустить</button>
+      <button class="adv-btn" id="btnHealth">Проверить связь</button>
+      <button class="adv-btn" id="btnToggleLogs">Журнал</button>
     </div>
-  </div>
 
-  <!-- CONFIG -->
-  <div class="pane" id="pane-cfg">
-    <div class="card">
-      <div class="card-title"><span>Конфигурация (/data/adb/gh-mcp)</span></div>
-      <div class="field">
-        <label>GitHub Token (GH_TOKEN)</label>
-        <div class="input-wrap">
-          <input type="password" id="inGhToken" placeholder="ghp_... или github_pat_...">
-          <button class="icon-btn" id="btnToggleToken">Показать</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>MCP Secret (в URL /s/&lt;secret&gt;/mcp)</label>
-        <div class="input-wrap">
-          <input type="text" id="inSecret" placeholder="24-char secret">
-          <button class="icon-btn" id="btnGenSecret">Новый</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Tailscale Hostname</label>
-        <input type="text" id="inHost" placeholder="gh-mcp">
-      </div>
-      <div class="field">
-        <label>Tailscale Auth Key (опционально, пусто = вход через браузер)</label>
-        <input type="password" id="inAuthKey" placeholder="tskey-auth-... (опционально)">
-      </div>
-      <div class="switch-row">
-        <span>Автозапуск при загрузке (service.sh)</span>
-        <input type="checkbox" id="inAutoStart" checked>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-green" id="btnSaveCfg">Сохранить и перезапустить</button>
+    <div class="log-panel" id="logPanel">
+      <pre class="log-pre" id="logPre">Загрузка...</pre>
+      <div class="adv-actions">
+        <button class="adv-btn" id="btnCopyLogs">Скопировать журнал</button>
+        <button class="adv-btn" id="btnClearLogs">Очистить</button>
       </div>
     </div>
-  </div>
+  </details>
 
-  <!-- LOGS -->
-  <div class="pane" id="pane-logs">
-    <div class="card">
-      <div class="card-title">
-        <span>Логи демона</span>
-        <label style="display:flex;align-items:center;gap:6px;text-transform:none;font-weight:600;color:var(--text)">
-          <input type="checkbox" id="cbPauseLogs"> Пауза
-        </label>
-      </div>
-      <div class="log-box" id="logBox">Загрузка логов...</div>
-      <div class="btn-row">
-        <button class="btn btn-blue" id="btnCopyLogs">Копировать</button>
-        <button class="btn btn-ghost" id="btnRefreshLogs">Обновить</button>
-        <button class="btn btn-red" id="btnClearLogs">Очистить</button>
-      </div>
-    </div>
-  </div>
+  <button class="primary-btn" id="btnSave">Сохранить</button>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -325,11 +638,24 @@
 (() => {
   const CTL = '/data/adb/modules/gh-mcp/ctl.sh';
   let cbSeq = 0;
+
+  let isRunning = false;
+  let hasToken = true;
+  let currentPhase = 'stopped';
   let currentMcpUrl = '';
   let currentPublicBase = '';
   let currentActionUrl = '';
-  let lastLogsText = '';
-  let activeTab = 'dash';
+  let currentActionLabel = '';
+  let availableUpdateTag = '';
+  let busy = false;
+
+  const ICONS = {
+    power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    wait:  '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/>',
+    key:   '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+    alert: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'
+  };
 
   function toast(msg) {
     if (window.ksu && typeof window.ksu.toast === 'function') {
@@ -345,7 +671,7 @@
   function ksuExec(cmd) {
     return new Promise((resolve, reject) => {
       if (!window.ksu || typeof window.ksu.exec !== 'function') {
-        reject(new Error('window.ksu bridge not available (open via KSU Manager WebUI)'));
+        reject(new Error('Откройте через WebUI в KSU Manager'));
         return;
       }
       const name = '__ghmcp_cb_' + Date.now() + '_' + (++cbSeq);
@@ -387,7 +713,7 @@
     return ok;
   }
 
-  async function openExternalUrl(url) {
+  async function openExternal(url) {
     if (!url) return;
     const safe = url.replace(/'/g, "'\\''");
     await ksuExec(`am start -a android.intent.action.VIEW -d '${safe}'`);
@@ -404,16 +730,76 @@
     return btoa(bin);
   }
 
-  // Tabs
-  document.querySelectorAll('.tab').forEach(btn => {
-    btn.addEventListener('click', () => {
-      activeTab = btn.dataset.tab;
-      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
-      document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + activeTab));
-      if (activeTab === 'logs') refreshLogs(true);
-      if (activeTab === 'cfg') loadConfig();
-    });
-  });
+  function openSheet() {
+    document.getElementById('backdrop').classList.add('open');
+    document.getElementById('sheet').classList.add('open');
+    loadConfig();
+  }
+
+  function closeSheet() {
+    document.getElementById('backdrop').classList.remove('open');
+    document.getElementById('sheet').classList.remove('open');
+  }
+
+  function renderMain() {
+    const orb = document.getElementById('statusOrb');
+    const icon = document.getElementById('orbIcon');
+    const title = document.getElementById('heroTitle');
+    const sub = document.getElementById('heroSub');
+    const btnMain = document.getElementById('btnMain');
+    const btnSub = document.getElementById('btnSubAction');
+    const btnCopy = document.getElementById('btnCopyUrl');
+
+    orb.className = 'orb';
+    btnMain.className = 'primary-btn';
+    btnSub.style.display = 'none';
+
+    if (!isRunning) {
+      icon.innerHTML = ICONS.power;
+      title.textContent = 'Выключено';
+      if (!hasToken) {
+        sub.textContent = 'Сначала добавьте токен GitHub';
+        btnMain.textContent = 'Настроить';
+      } else {
+        sub.textContent = 'Нажмите, чтобы запустить';
+        btnMain.textContent = 'Включить';
+      }
+    } else if (currentActionUrl) {
+      orb.classList.add('action');
+      icon.innerHTML = ICONS.key;
+      const isFunnel = currentActionLabel.toLowerCase().includes('funnel');
+      title.textContent = isFunnel ? 'Включите Funnel' : 'Нужен вход';
+      sub.textContent = isFunnel
+        ? 'Откройте страницу и разрешите Funnel'
+        : 'Подтвердите устройство в Tailscale';
+      btnMain.textContent = isFunnel ? 'Открыть Tailscale' : 'Войти в Tailscale';
+      btnSub.style.display = 'inline-block';
+      btnSub.textContent = 'Выключить';
+    } else if (currentPhase === 'ready') {
+      orb.classList.add('ready');
+      icon.innerHTML = ICONS.check;
+      title.textContent = 'Работает';
+      sub.textContent = 'Всё готово к подключению';
+      btnMain.className = 'primary-btn stop-style';
+      btnMain.textContent = 'Выключить';
+    } else if (currentPhase === 'error') {
+      orb.classList.add('error');
+      icon.innerHTML = ICONS.alert;
+      title.textContent = 'Ошибка запуска';
+      sub.textContent = 'Откройте настройки → Дополнительно → Журнал';
+      btnMain.textContent = 'Повторить';
+    } else {
+      orb.classList.add('starting');
+      icon.innerHTML = ICONS.wait;
+      title.textContent = 'Подключаемся…';
+      sub.textContent = currentMcpUrl ? 'Выпускаем сертификат' : 'Поднимаем соединение';
+      btnMain.className = 'primary-btn stop-style';
+      btnMain.textContent = 'Остановить';
+    }
+
+    btnCopy.disabled = !currentMcpUrl;
+    document.getElementById('copyHint').textContent = currentMcpUrl ? 'Скопировать для ИИ' : 'Ждём запуска';
+  }
 
   async function refreshStatus() {
     try {
@@ -421,35 +807,18 @@
       if (r.errno !== 0 || !r.stdout.trim()) return;
       const data = JSON.parse(r.stdout.trim());
       const st = data.state || {};
-      const running = !!data.running;
-      const ver = data.module_version || st.version || 'v2.0';
-      document.getElementById('verSub').textContent = `KernelSU ${ver} · Zero APK`;
-      document.getElementById('pidLabel').textContent = running ? `PID ${data.pid}` : 'PID —';
-
-      let phase = running ? (st.phase || 'starting') : 'stopped';
-      let statusLine = running ? (st.status || 'Running') : 'Stopped';
-
-      const badge = document.getElementById('statusBadge');
-      badge.className = 'badge ' + phase;
-      const labels = { ready: 'READY', starting: 'STARTING', action: 'ACTION', stopped: 'STOPPED', error: 'ERROR' };
-      document.getElementById('badgeText').textContent = labels[phase] || phase.toUpperCase();
-      document.getElementById('statusText').textContent = statusLine;
-
-      currentMcpUrl = st.mcp_url || '';
-      currentPublicBase = st.public_base || '';
-      document.getElementById('mcpUrlBox').textContent = currentMcpUrl || '(появится после старта и входа в Tailscale)';
-
-      currentActionUrl = running ? (st.action_url || '') : '';
-      const ac = document.getElementById('actionCard');
-      if (currentActionUrl) {
-        ac.style.display = 'block';
-        document.getElementById('actionTitle').textContent = st.action_label || 'Требуется авторизация';
-        document.getElementById('actionUrlBox').textContent = currentActionUrl;
-      } else {
-        ac.style.display = 'none';
-      }
+      isRunning = !!data.running;
+      currentPhase = isRunning ? (st.phase || 'starting') : 'stopped';
+      currentMcpUrl = isRunning ? (st.mcp_url || '') : '';
+      currentPublicBase = isRunning ? (st.public_base || '') : '';
+      currentActionUrl = isRunning ? (st.action_url || '') : '';
+      currentActionLabel = st.action_label || '';
+      const ver = data.module_version || st.version || '';
+      if (ver) document.getElementById('verPill').textContent = ver;
+      renderMain();
     } catch (e) {
-      document.getElementById('statusText').textContent = 'Ошибка KSU bridge: ' + e.message;
+      document.getElementById('heroTitle').textContent = 'Нет доступа';
+      document.getElementById('heroSub').textContent = e.message;
     }
   }
 
@@ -458,78 +827,148 @@
       const r = await ksuExec(`sh ${CTL} get-config`);
       if (r.errno !== 0 || !r.stdout.trim()) return;
       const cfg = JSON.parse(r.stdout.trim());
+      hasToken = !!(cfg.gh_token && cfg.gh_token.trim());
       document.getElementById('inGhToken').value = cfg.gh_token || '';
       document.getElementById('inSecret').value = cfg.mcp_secret || '';
       document.getElementById('inHost').value = cfg.ts_hostname || 'gh-mcp';
       document.getElementById('inAuthKey').value = cfg.ts_authkey || '';
       document.getElementById('inAutoStart').checked = !!cfg.auto_start;
-    } catch (e) {
-      toast('Не удалось прочитать конфиг');
-    }
+      renderMain();
+    } catch (_) {}
   }
 
-  async function refreshLogs(force) {
-    if (!force && document.getElementById('cbPauseLogs').checked) return;
+  async function checkUpdateQuiet() {
     try {
-      const r = await ksuExec(`sh ${CTL} logs 160`);
-      const text = r.stdout || '(логи пусты)';
-      if (text !== lastLogsText) {
-        lastLogsText = text;
-        const box = document.getElementById('logBox');
-        const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        box.textContent = text;
-        if (atBottom) box.scrollTop = box.scrollHeight;
+      const r = await ksuExec(`sh ${CTL} check-update`);
+      if (r.errno !== 0 || !r.stdout.trim()) return;
+      const info = JSON.parse(r.stdout.trim());
+      if (info.has_update && info.latest) {
+        availableUpdateTag = info.latest;
+        document.getElementById('updDot').classList.add('visible');
+        document.getElementById('updHint').textContent = 'Доступна ' + info.latest;
+      } else if (!info.error) {
+        availableUpdateTag = '';
+        document.getElementById('updDot').classList.remove('visible');
+        document.getElementById('updHint').textContent = 'Актуально';
       }
     } catch (_) {}
   }
 
-  // Buttons
-  document.getElementById('btnRestart').addEventListener('click', async () => {
-    toast('Запуск демона...');
-    await ksuExec(`sh ${CTL} restart`);
-    setTimeout(refreshStatus, 800);
+  async function runHotUpdate() {
+    if (busy) return;
+    busy = true;
+    const btn = document.getElementById('btnUpdate');
+    const lbl = document.getElementById('updLabel');
+    const hint = document.getElementById('updHint');
+    btn.disabled = true;
+
+    try {
+      if (!availableUpdateTag) {
+        lbl.textContent = 'Проверяю…';
+        hint.textContent = 'Ищем новую версию';
+        const chk = await ksuExec(`sh ${CTL} check-update`);
+        const info = JSON.parse((chk.stdout || '{}').trim() || '{}');
+        if (info.error) {
+          toast('Не удалось проверить');
+          hint.textContent = 'Повторить позже';
+          return;
+        }
+        if (!info.has_update) {
+          toast('У вас последняя версия');
+          hint.textContent = 'Актуально';
+          return;
+        }
+        availableUpdateTag = info.latest;
+      }
+
+      lbl.textContent = 'Обновляю…';
+      hint.textContent = 'Пара секунд, без ребута';
+      const res = await ksuExec(`sh ${CTL} update`);
+      const out = JSON.parse((res.stdout || '{}').trim() || '{}');
+      if (out.ok) {
+        toast('Обновлено до ' + out.updated_to);
+        hint.textContent = 'Готово!';
+        setTimeout(() => location.reload(), 700);
+      } else {
+        toast('Ошибка обновления');
+        hint.textContent = out.error || 'Попробуйте снова';
+      }
+    } catch (e) {
+      toast('Ошибка обновления');
+      hint.textContent = 'Попробуйте снова';
+    } finally {
+      lbl.textContent = 'Обновить';
+      btn.disabled = false;
+      busy = false;
+    }
+  }
+
+  // Event listeners
+  document.getElementById('btnOpenSettings').addEventListener('click', openSheet);
+  document.getElementById('btnCloseSettings').addEventListener('click', closeSheet);
+  document.getElementById('backdrop').addEventListener('click', closeSheet);
+
+  document.getElementById('btnMain').addEventListener('click', async () => {
+    if (!isRunning) {
+      if (!hasToken) {
+        openSheet();
+        return;
+      }
+      await ksuExec(`sh ${CTL} start`);
+      toast('Запускаем…');
+      setTimeout(refreshStatus, 600);
+      return;
+    }
+    if (currentActionUrl) {
+      await openExternal(currentActionUrl);
+      return;
+    }
+    if (currentPhase === 'error') {
+      await ksuExec(`sh ${CTL} restart`);
+      toast('Перезапускаем…');
+      setTimeout(refreshStatus, 700);
+      return;
+    }
+    await ksuExec(`sh ${CTL} stop`);
+    toast('Выключено');
+    refreshStatus();
   });
 
-  document.getElementById('btnStop').addEventListener('click', async () => {
+  document.getElementById('btnSubAction').addEventListener('click', async () => {
     await ksuExec(`sh ${CTL} stop`);
-    toast('Демон остановлен');
+    toast('Выключено');
     refreshStatus();
   });
 
   document.getElementById('btnCopyUrl').addEventListener('click', async () => {
-    if (!currentMcpUrl) return toast('URL ещё не готов');
+    if (!currentMcpUrl) return;
     await copyText(currentMcpUrl);
-    toast('MCP URL скопирован');
-  });
-
-  document.getElementById('btnOpenHealth').addEventListener('click', async () => {
-    if (!currentPublicBase) return toast('Туннель ещё не поднят');
-    await openExternalUrl(currentPublicBase + '/health');
-  });
-
-  document.getElementById('btnOpenAction').addEventListener('click', () => openExternalUrl(currentActionUrl));
-  document.getElementById('btnCopyAction').addEventListener('click', async () => {
-    await copyText(currentActionUrl);
+    const lbl = document.getElementById('copyLabel');
+    lbl.textContent = 'Скопировано ✓';
     toast('Ссылка скопирована');
+    setTimeout(() => { lbl.textContent = 'Ссылка'; }, 1800);
   });
+
+  document.getElementById('btnUpdate').addEventListener('click', runHotUpdate);
 
   document.getElementById('btnToggleToken').addEventListener('click', (e) => {
     const inp = document.getElementById('inGhToken');
-    const isPwd = inp.type === 'password';
-    inp.type = isPwd ? 'text' : 'password';
-    e.target.textContent = isPwd ? 'Скрыть' : 'Показать';
+    const hidden = inp.type === 'password';
+    inp.type = hidden ? 'text' : 'password';
+    e.target.textContent = hidden ? 'Скрыть' : 'Показать';
   });
 
   document.getElementById('btnGenSecret').addEventListener('click', () => {
     const arr = new Uint8Array(12);
     crypto.getRandomValues(arr);
     document.getElementById('inSecret').value = Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
-    toast('Сгенерирован новый секрет');
+    toast('Новый секрет создан');
   });
 
-  document.getElementById('btnSaveCfg').addEventListener('click', async () => {
+  document.getElementById('btnSave').addEventListener('click', async () => {
+    const tok = document.getElementById('inGhToken').value.trim();
     const envText = [
-      'GH_TOKEN=' + shQuote(document.getElementById('inGhToken').value.trim()),
+      'GH_TOKEN=' + shQuote(tok),
       'MCP_SECRET=' + shQuote(document.getElementById('inSecret').value.trim()),
       'TS_HOSTNAME=' + shQuote(document.getElementById('inHost').value.trim() || 'gh-mcp'),
       'TS_AUTHKEY=' + shQuote(document.getElementById('inAuthKey').value.trim()),
@@ -538,77 +977,56 @@
     const b64 = toBase64(envText);
     const r = await ksuExec(`sh ${CTL} save-config-b64 '${b64}' && sh ${CTL} restart`);
     if (r.errno === 0) {
-      toast('Сохранено и перезапущено');
-      setTimeout(refreshStatus, 800);
+      hasToken = !!tok;
+      closeSheet();
+      toast('Сохранено');
+      setTimeout(refreshStatus, 700);
     } else {
-      toast('Ошибка сохранения: ' + r.stderr);
+      toast('Не удалось сохранить');
     }
   });
 
-  document.getElementById('btnCheckUpd').addEventListener('click', async () => {
-    const st = document.getElementById('updStatus');
-    st.textContent = 'Проверка GitHub Releases...';
-    try {
-      const r = await ksuExec(`sh ${CTL} check-update`);
-      const info = JSON.parse(r.stdout.trim());
-      if (info.error) {
-        st.textContent = 'Ошибка проверки: ' + info.error;
-        return;
-      }
-      if (info.has_update) {
-        st.textContent = `Доступна ${info.latest} (сейчас ${info.current})`;
-        document.getElementById('updBadge').textContent = info.latest;
-        toast('Найдено обновление ' + info.latest);
-      } else {
-        st.textContent = `Актуальная версия (${info.current})`;
-        document.getElementById('updBadge').textContent = 'Актуально';
-        toast('Обновлений нет');
-      }
-    } catch (e) {
-      st.textContent = 'Ошибка: ' + e.message;
-    }
+  document.getElementById('btnRestart').addEventListener('click', async () => {
+    await ksuExec(`sh ${CTL} restart`);
+    closeSheet();
+    toast('Перезапущено');
+    setTimeout(refreshStatus, 700);
   });
 
-  document.getElementById('btnHotUpd').addEventListener('click', async () => {
-    const btn = document.getElementById('btnHotUpd');
-    const st = document.getElementById('updStatus');
-    btn.disabled = true;
-    st.textContent = 'Скачиваю релиз и подменяю модуль на лету...';
-    try {
-      const r = await ksuExec(`sh ${CTL} update`);
-      const info = JSON.parse(r.stdout.trim());
-      if (info.ok) {
-        st.textContent = `Обновлено до ${info.updated_to}! Перезагружаю WebUI...`;
-        toast(`Обновлено до ${info.updated_to} без ребута!`);
-        setTimeout(() => location.reload(), 900);
-      } else {
-        st.textContent = 'Ошибка обновления: ' + (info.error || r.stderr);
-      }
-    } catch (e) {
-      st.textContent = 'Ошибка: ' + e.message;
-    } finally {
-      btn.disabled = false;
+  document.getElementById('btnHealth').addEventListener('click', async () => {
+    if (!currentPublicBase) return toast('Сначала включите сервер');
+    await openExternal(currentPublicBase + '/health');
+  });
+
+  document.getElementById('btnToggleLogs').addEventListener('click', async () => {
+    const panel = document.getElementById('logPanel');
+    const willOpen = !panel.classList.contains('open');
+    panel.classList.toggle('open', willOpen);
+    if (willOpen) {
+      const r = await ksuExec(`sh ${CTL} logs 120`);
+      const pre = document.getElementById('logPre');
+      pre.textContent = r.stdout || 'Журнал пуст';
+      pre.scrollTop = pre.scrollHeight;
     }
   });
 
   document.getElementById('btnCopyLogs').addEventListener('click', async () => {
-    await copyText(lastLogsText || document.getElementById('logBox').textContent);
-    toast('Логи скопированы');
-  });
-  document.getElementById('btnRefreshLogs').addEventListener('click', () => refreshLogs(true));
-  document.getElementById('btnClearLogs').addEventListener('click', async () => {
-    await ksuExec(`sh ${CTL} clear-logs`);
-    lastLogsText = '';
-    refreshLogs(true);
-    toast('Логи очищены');
+    const r = await ksuExec(`sh ${CTL} logs 200`);
+    await copyText(r.stdout || '');
+    toast('Журнал скопирован');
   });
 
+  document.getElementById('btnClearLogs').addEventListener('click', async () => {
+    await ksuExec(`sh ${CTL} clear-logs`);
+    document.getElementById('logPre').textContent = 'Журнал очищен';
+    toast('Очищено');
+  });
+
+  // Boot
   loadConfig();
   refreshStatus();
-  setInterval(() => {
-    refreshStatus();
-    if (activeTab === 'logs') refreshLogs(false);
-  }, 2000);
+  setTimeout(checkUpdateQuiet, 1500);
+  setInterval(refreshStatus, 2200);
 })();
 </script>
 </body>

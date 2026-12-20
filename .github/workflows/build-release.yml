@@ -1,4 +1,4 @@
-name: Build and Release APK
+name: Build and Release KSU Module
 
 on:
   push:
@@ -18,7 +18,15 @@ jobs:
         with:
           go-version-file: server/go.mod
 
-      - name: Build libghmcp.so (android/arm64)
+      - name: Compute version
+        id: ver
+        run: |
+          TAG="v2.0.${{ github.run_number }}"
+          VCODE="$((200 + ${{ github.run_number }}))"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - name: Build ghmcp (android/arm64)
         working-directory: server
         env:
           CGO_ENABLED: "0"
@@ -26,9 +34,9 @@ jobs:
           GOARCH: arm64
         run: |
           go mod tidy
-          go build -trimpath -ldflags="-s -w" -o libghmcp.so .
+          go build -trimpath -ldflags="-s -w -X main.appVersion=${{ steps.ver.outputs.tag }}" -o ghmcp .
 
-      - name: Build patched libgh.so (cli/cli v2.108.0 android/arm64)
+      - name: Build patched gh (cli/cli v2.108.0 android/arm64)
         env:
           CGO_ENABLED: "0"
           GOOS: android
@@ -38,28 +46,34 @@ jobs:
           git clone --depth 1 --branch v2.108.0 https://github.com/cli/cli.git /tmp/gh-cli
           cp patches/gh_android_dns.go /tmp/gh-cli/cmd/gh/android_dns.go
           cd /tmp/gh-cli
-          go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/server/libgh.so" ./cmd/gh
+          go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/server/gh" ./cmd/gh
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platforms;android-36 build-tools;36.0.0"
-
-      - name: Build APK
+      - name: Package KernelSU Module ZIP
         run: |
-          chmod +x android/build.sh
-          ./android/build.sh
+          STAGE="$GITHUB_WORKSPACE/build/ksu-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/bin" "$STAGE/webroot"
+
+          cp ksu/module.prop ksu/customize.sh ksu/ctl.sh ksu/service.sh ksu/action.sh ksu/uninstall.sh "$STAGE/"
+          cp ksu/webroot/index.html "$STAGE/webroot/index.html"
+          cp server/ghmcp "$STAGE/bin/ghmcp"
+          cp server/gh "$STAGE/bin/gh"
+
+          sed -i "s/^version=.*/version=${{ steps.ver.outputs.tag }}/" "$STAGE/module.prop"
+          sed -i "s/^versionCode=.*/versionCode=${{ steps.ver.outputs.vcode }}/" "$STAGE/module.prop"
+
+          chmod 755 "$STAGE/bin/ghmcp" "$STAGE/bin/gh" "$STAGE/ctl.sh" "$STAGE/service.sh" "$STAGE/action.sh" "$STAGE/uninstall.sh"
+
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          (cd "$STAGE" && zip -r -9 "$GITHUB_WORKSPACE/dist/gh-mcp-ksu-arm64.zip" .)
+          ls -lh "$GITHUB_WORKSPACE/dist/gh-mcp-ksu-arm64.zip"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" android/build/gh-mcp-android-arm64.apk \
-            --title "GH MCP Android $TAG" \
-            --notes "ARM64 APK with embedded Tailscale tsnet Funnel, GitHub CLI v2.108.0 (Android DNS patched), and pure-Go Codespaces SSH." \
+          TAG="${{ steps.ver.outputs.tag }}"
+          gh release create "$TAG" dist/gh-mcp-ksu-arm64.zip \
+            --title "GH MCP KernelSU Module $TAG" \
+            --notes "Pure KernelSU ARM64 module (zero APK): Tailscale tsnet Funnel, GitHub CLI v2.108.0, pure-Go Codespaces SSH, built-in WebUI, and live zero-reboot hot-updater." \
             --latest

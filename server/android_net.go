@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,9 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/exec"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -101,6 +104,29 @@ var dnsState struct {
 
 var defaultDNSServers = []string{"1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53"}
 
+func getProp(name string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "getprop", name).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func detectSystemDNS() string {
+	var parts []string
+	if v := os.Getenv("ANDROID_DNS"); v != "" {
+		parts = append(parts, v)
+	}
+	for _, prop := range []string{"net.dns1", "net.dns2", "net.dns3"} {
+		if v := getProp(prop); v != "" {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
 func updateAndroidDNS(raw string) {
 	var list []string
 	seen := map[string]bool{}
@@ -152,8 +178,9 @@ func dialAndroidDNS(ctx context.Context, network, _ string) (net.Conn, error) {
 }
 
 var ifaceState struct {
-	mu   sync.RWMutex
-	list []netmon.Interface
+	mu          sync.RWMutex
+	list        []netmon.Interface
+	fingerprint string
 }
 
 func fallbackIfaces() []netmon.Interface {
@@ -170,49 +197,82 @@ func fallbackIfaces() []netmon.Interface {
 	}}
 }
 
-func updateAndroidIfaces(raw, defIface string) {
-	var order []string
-	byName := map[string][]net.Addr{}
-	for _, part := range strings.Split(raw, ";") {
-		kv := strings.SplitN(strings.TrimSpace(part), "=", 2)
-		if len(kv) != 2 {
-			continue
-		}
-		name := strings.TrimSpace(kv[0])
-		ip, ipNet, err := net.ParseCIDR(strings.TrimSpace(kv[1]))
-		if err != nil || name == "" || ip.IsLoopback() || ip.IsUnspecified() {
-			continue
-		}
-		ipNet.IP = ip
-		if _, ok := byName[name]; !ok {
-			order = append(order, name)
-		}
-		byName[name] = append(byName[name], ipNet)
+func detectDefaultRouteIface() string {
+	f, err := os.Open("/proc/net/route")
+	if err != nil {
+		return ""
 	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	_ = sc.Scan() // header
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) >= 2 && fields[1] == "00000000" && fields[0] != "lo" {
+			return fields[0]
+		}
+	}
+	return ""
+}
+
+func refreshSystemIfaces() bool {
+	ifaces, err := net.Interfaces()
 	var out []netmon.Interface
-	for i, name := range order {
-		out = append(out, netmon.Interface{
-			Interface: &net.Interface{
-				Index: i + 1,
-				MTU:   1500,
-				Name:  name,
-				Flags: net.FlagUp | net.FlagRunning | net.FlagMulticast,
-			},
-			AltAddrs: byName[name],
-		})
+	var fpParts []string
+	defIface := detectDefaultRouteIface()
+
+	if err == nil {
+		for _, nif := range ifaces {
+			if nif.Flags&net.FlagUp == 0 || nif.Flags&net.FlagLoopback != 0 {
+				continue
+			}
+			addrs, err := nif.Addrs()
+			if err != nil || len(addrs) == 0 {
+				continue
+			}
+			var valid []net.Addr
+			for _, a := range addrs {
+				ipNet, ok := a.(*net.IPNet)
+				if !ok || ipNet.IP == nil || ipNet.IP.IsLoopback() || ipNet.IP.IsUnspecified() || ipNet.IP.IsLinkLocalUnicast() {
+					continue
+				}
+				valid = append(valid, ipNet)
+				fpParts = append(fpParts, nif.Name+"="+ipNet.String())
+			}
+			if len(valid) == 0 {
+				continue
+			}
+			nifCopy := nif
+			out = append(out, netmon.Interface{
+				Interface: &nifCopy,
+				AltAddrs:  valid,
+			})
+			if defIface == "" {
+				defIface = nif.Name
+			}
+		}
 	}
+
 	if len(out) == 0 {
 		out = fallbackIfaces()
 		if defIface == "" {
 			defIface = "wlan0"
 		}
-	} else if defIface == "" {
-		defIface = order[0]
+		fpParts = []string{"fallback"}
 	}
+
+	sort.Strings(fpParts)
+	fp := defIface + "|" + strings.Join(fpParts, ";")
+
 	ifaceState.mu.Lock()
+	changed := ifaceState.fingerprint != "" && ifaceState.fingerprint != fp
 	ifaceState.list = out
+	ifaceState.fingerprint = fp
 	ifaceState.mu.Unlock()
-	setDefaultRouteInterface(defIface)
+
+	if defIface != "" {
+		setDefaultRouteInterface(defIface)
+	}
+	return changed
 }
 
 func getAndroidIfaces() ([]netmon.Interface, error) {
@@ -226,7 +286,7 @@ func getAndroidIfaces() ([]netmon.Interface, error) {
 }
 
 func setupAndroidNetworkEnv() {
-	updateAndroidDNS(os.Getenv("ANDROID_DNS"))
+	updateAndroidDNS(detectSystemDNS())
 	net.DefaultResolver = &net.Resolver{
 		PreferGo: true,
 		Dial:     dialAndroidDNS,
@@ -242,8 +302,31 @@ func setupAndroidNetworkEnv() {
 			_ = os.Setenv("SSL_CERT_DIR", strings.Join(dirs, ":"))
 		}
 	}
-	updateAndroidIfaces(os.Getenv("ANDROID_IFACES"), os.Getenv("ANDROID_DEFAULT_IFACE"))
+	_ = refreshSystemIfaces()
 	netmon.RegisterInterfaceGetter(getAndroidIfaces)
+}
+
+func startNetworkWatcher(ctx context.Context, getLC func() *local.Client) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			updateAndroidDNS(detectSystemDNS())
+			if refreshSystemIfaces() {
+				log.Printf("[net] network change detected, rebinding tsnet")
+				if lc := getLC(); lc != nil {
+					rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+					if err := triggerLocalRebind(rctx, lc); err != nil {
+						log.Printf("[net] rebind err: %v", err)
+					}
+					cancel()
+				}
+			}
+		}
+	}
 }
 
 func triggerLocalRebind(ctx context.Context, lc *local.Client) error {

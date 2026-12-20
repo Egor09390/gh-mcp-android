@@ -9,25 +9,44 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"tailscale.com/client/local"
 	"tailscale.com/tsnet"
 )
 
+var appVersion = "v2.0.0"
+
 type ServerConfig struct {
 	Hostname   string
 	StateDir   string
 	HomeDir    string
+	StateFile  string
 	GhBin      string
 	GhToken    string
 	McpSecret  string
 	TsAuthKey  string
 	ControlAdr string
+}
+
+type RuntimeState struct {
+	Phase       string `json:"phase"`
+	Status      string `json:"status"`
+	Version     string `json:"version"`
+	PID         int    `json:"pid"`
+	Hostname    string `json:"hostname"`
+	PublicBase  string `json:"public_base,omitempty"`
+	MCPURL      string `json:"mcp_url,omitempty"`
+	ActionURL   string `json:"action_url,omitempty"`
+	ActionLabel string `json:"action_label,omitempty"`
+	StartedAt   int64  `json:"started_at"`
+	UpdatedAt   int64  `json:"updated_at"`
 }
 
 func (c ServerConfig) ghEnv() []string {
@@ -59,22 +78,31 @@ type MCPServer struct {
 	cfg        ServerConfig
 	publicBase string
 	lc         *local.Client
+	state      RuntimeState
 	mu         sync.RWMutex
 }
 
-var loginURLPattern = regexp.MustCompile(`https://login\.tailscale\.com/a/[0-9A-Za-z]+`)
+func (s *MCPServer) updateState(fn func(*RuntimeState)) {
+	s.mu.Lock()
+	fn(&s.state)
+	s.state.UpdatedAt = time.Now().Unix()
+	snap := s.state
+	s.mu.Unlock()
 
-func emit(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "@EVENT %s\n", fmt.Sprintf(format, args...))
-}
-
-func userLogf(format string, args ...any) {
-	line := fmt.Sprintf(format, args...)
-	log.Printf("[tsnet] %s", strings.ReplaceAll(line, "\n", " "))
-	if u := loginURLPattern.FindString(line); u != "" {
-		emit("TS_LOGIN_URL=%s", u)
+	if s.cfg.StateFile == "" {
+		return
+	}
+	b, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := s.cfg.StateFile + ".tmp"
+	if os.WriteFile(tmp, b, 0644) == nil {
+		_ = os.Rename(tmp, s.cfg.StateFile)
 	}
 }
+
+var loginURLPattern = regexp.MustCompile(`https://login\.tailscale\.com/a/[0-9A-Za-z]+`)
 
 func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -130,7 +158,7 @@ func redactPath(p string) string {
 
 func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setCORS(w)
-	log.Printf("[HTTP] %s %s accept=%q ua=%q", r.Method, redactPath(r.URL.Path), r.Header.Get("Accept"), r.Header.Get("User-Agent"))
+	log.Printf("[HTTP] %s %s ua=%q", r.Method, redactPath(r.URL.Path), r.Header.Get("User-Agent"))
 
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
@@ -144,8 +172,8 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
-			"service": "gh-mcp-android",
-			"version": "1.0.3",
+			"service": "gh-mcp-ksu",
+			"version": appVersion,
 		})
 		return
 	}
@@ -174,72 +202,59 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
 }
 
-func (s *MCPServer) serveControl() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/network", func(w http.ResponseWriter, r *http.Request) {
-		var p struct {
-			DNS          string `json:"dns"`
-			Ifaces       string `json:"ifaces"`
-			DefaultIface string `json:"default_iface"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&p)
-		if p.DNS != "" {
-			updateAndroidDNS(p.DNS)
-		}
-		if p.Ifaces != "" {
-			updateAndroidIfaces(p.Ifaces, p.DefaultIface)
-		}
-		s.mu.RLock()
-		lc := s.lc
-		s.mu.RUnlock()
-		if lc != nil {
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer cancel()
-				_ = triggerLocalRebind(ctx, lc)
-			}()
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-	srv := &http.Server{Addr: s.cfg.ControlAdr, Handler: mux}
-	if err := srv.ListenAndServe(); err != nil {
-		log.Printf("[control] %v", err)
-	}
-}
-
-func listenFunnel(srv *tsnet.Server, lc *local.Client) net.Listener {
+func (s *MCPServer) listenFunnel(srv *tsnet.Server, lc *local.Client) net.Listener {
 	lastMsg := ""
 	for {
 		ln, err := srv.ListenFunnel("tcp", ":443")
 		if err == nil {
-			emit("FUNNEL_LISTENING")
+			log.Printf("[funnel] listening on :443")
 			return ln
 		}
 		if msg := err.Error(); msg != lastMsg {
 			lastMsg = msg
-			emit("FUNNEL_ERROR=%s", msg)
+			log.Printf("[funnel] error: %s", msg)
+			helpURL := ""
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			if resp, qerr := lc.QueryFeature(ctx, "funnel"); qerr == nil && resp != nil && resp.URL != "" {
-				emit("FUNNEL_HELP_URL=%s", resp.URL)
+				helpURL = resp.URL
+				log.Printf("[funnel] enable URL: %s", helpURL)
 			}
 			cancel()
+			s.updateState(func(st *RuntimeState) {
+				st.Phase = "action"
+				st.Status = "Enable Funnel in Tailscale console"
+				if helpURL != "" {
+					st.ActionURL = helpURL
+					st.ActionLabel = "Enable Tailscale Funnel"
+				}
+			})
 		}
 		time.Sleep(5 * time.Second)
 	}
 }
 
-func warmCert(lc *local.Client, domain string) {
+func (s *MCPServer) warmCert(lc *local.Client, domain string) {
 	backoff := 10 * time.Second
 	for {
-		emit("CERT_PROVISIONING=%s", domain)
+		log.Printf("[cert] provisioning TLS cert for %s", domain)
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		_, _, err := lc.CertPair(ctx, domain)
 		cancel()
 		if err == nil {
-			emit("CERT_READY=%s", domain)
+			log.Printf("[cert] TLS cert ready for %s", domain)
+			s.updateState(func(st *RuntimeState) {
+				st.Phase = "ready"
+				st.Status = "READY · Funnel + TLS active"
+				st.ActionURL = ""
+				st.ActionLabel = ""
+			})
 			return
 		}
-		emit("CERT_ERROR=%s", err.Error())
+		log.Printf("[cert] error: %v", err)
+		s.updateState(func(st *RuntimeState) {
+			st.Phase = "starting"
+			st.Status = "Cert retry: " + err.Error()
+		})
 		time.Sleep(backoff)
 		if backoff < 5*time.Minute {
 			backoff *= 2
@@ -248,16 +263,36 @@ func warmCert(lc *local.Client, domain string) {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "version", "--version", "-v":
+			fmt.Println(appVersion)
+			return
+		case "check-update":
+			os.Exit(runCheckUpdate())
+		case "self-update":
+			os.Exit(runSelfUpdate())
+		}
+	}
+
 	log.SetOutput(os.Stderr)
 	setupAndroidNetworkEnv()
 
+	dataDir := os.Getenv("DATA_DIR")
+	if dataDir == "" {
+		dataDir = "/data/adb/gh-mcp"
+	}
 	stateDir := os.Getenv("TS_STATE_DIR")
 	if stateDir == "" {
-		stateDir = "./tsnet-state"
+		stateDir = filepath.Join(dataDir, "tsnet-state")
 	}
 	homeDir := os.Getenv("APP_HOME_DIR")
 	if homeDir == "" {
-		homeDir = filepath.Join(stateDir, "home")
+		homeDir = filepath.Join(dataDir, "home")
+	}
+	stateFile := os.Getenv("STATE_FILE")
+	if stateFile == "" {
+		stateFile = filepath.Join(dataDir, "state.json")
 	}
 	_ = os.MkdirAll(stateDir, 0700)
 	_ = os.MkdirAll(homeDir, 0700)
@@ -270,51 +305,96 @@ func main() {
 	if ghBin == "" {
 		ghBin = "gh"
 	}
-	controlAddr := os.Getenv("CONTROL_ADDR")
-	if controlAddr == "" {
-		controlAddr = "127.0.0.1:18790"
-	}
 
 	cfg := ServerConfig{
-		Hostname:   hostname,
-		StateDir:   stateDir,
-		HomeDir:    homeDir,
-		GhBin:      ghBin,
-		GhToken:    strings.TrimSpace(os.Getenv("GH_TOKEN")),
-		McpSecret:  strings.TrimSpace(os.Getenv("MCP_SECRET")),
-		TsAuthKey:  strings.TrimSpace(os.Getenv("TS_AUTHKEY")),
-		ControlAdr: controlAddr,
+		Hostname:  hostname,
+		StateDir:  stateDir,
+		HomeDir:   homeDir,
+		StateFile: stateFile,
+		GhBin:     ghBin,
+		GhToken:   strings.TrimSpace(os.Getenv("GH_TOKEN")),
+		McpSecret: strings.TrimSpace(os.Getenv("MCP_SECRET")),
+		TsAuthKey: strings.TrimSpace(os.Getenv("TS_AUTHKEY")),
 	}
 
-	app := &MCPServer{cfg: cfg}
-	go app.serveControl()
+	now := time.Now().Unix()
+	app := &MCPServer{
+		cfg: cfg,
+		state: RuntimeState{
+			Phase:     "starting",
+			Status:    "Starting Tailscale tsnet...",
+			Version:   appVersion,
+			PID:       os.Getpid(),
+			Hostname:  hostname,
+			StartedAt: now,
+			UpdatedAt: now,
+		},
+	}
+	app.updateState(func(_ *RuntimeState) {})
 
-	emit("STARTING hostname=%s", hostname)
+	log.Printf("[ghmcp] starting %s hostname=%s pid=%d", appVersion, hostname, os.Getpid())
 
 	srv := &tsnet.Server{
 		Hostname: hostname,
 		Dir:      stateDir,
 		AuthKey:  cfg.TsAuthKey,
-		UserLogf: userLogf,
+		UserLogf: func(format string, args ...any) {
+			line := fmt.Sprintf(format, args...)
+			log.Printf("[tsnet] %s", strings.ReplaceAll(line, "\n", " "))
+			if u := loginURLPattern.FindString(line); u != "" {
+				log.Printf("[tsnet] login URL: %s", u)
+				app.updateState(func(st *RuntimeState) {
+					st.Phase = "action"
+					st.Status = "Tailscale login required"
+					st.ActionURL = u
+					st.ActionLabel = "Open Tailscale Login"
+				})
+			}
+		},
 	}
 	defer srv.Close()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		sig := <-sigCh
+		log.Printf("[ghmcp] received signal %v, shutting down", sig)
+		app.updateState(func(st *RuntimeState) {
+			st.Phase = "stopped"
+			st.Status = "Stopped"
+			st.PID = 0
+		})
+		_ = srv.Close()
+		os.Exit(0)
+	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
 	st, err := srv.Up(ctx)
 	cancel()
 	if err != nil {
-		emit("TS_START_ERROR=%s", err.Error())
-		log.Fatalf("tsnet.Up failed: %v", err)
+		log.Printf("[tsnet] Up failed: %v", err)
+		app.updateState(func(s *RuntimeState) {
+			s.Phase = "error"
+			s.Status = "tsnet failed: " + err.Error()
+		})
+		os.Exit(1)
 	}
 
 	dnsName := strings.TrimSuffix(st.Self.DNSName, ".")
 	app.publicBase = "https://" + dnsName
-	emit("PUBLIC_BASE=%s", app.publicBase)
+	mcpURL := app.publicBase + "/mcp"
 	if cfg.McpSecret != "" {
-		emit("MCP_URL=%s/s/%s/mcp", app.publicBase, cfg.McpSecret)
-	} else {
-		emit("MCP_URL=%s/mcp", app.publicBase)
+		mcpURL = fmt.Sprintf("%s/s/%s/mcp", app.publicBase, cfg.McpSecret)
 	}
+	log.Printf("[ghmcp] MCP URL: %s", mcpURL)
+	app.updateState(func(s *RuntimeState) {
+		s.Phase = "starting"
+		s.Status = "Tunnel up, opening Funnel & TLS..."
+		s.PublicBase = app.publicBase
+		s.MCPURL = mcpURL
+		s.ActionURL = ""
+		s.ActionLabel = ""
+	})
 
 	lc, err := srv.LocalClient()
 	if err != nil {
@@ -324,13 +404,18 @@ func main() {
 	app.lc = lc
 	app.mu.Unlock()
 
-	ln := listenFunnel(srv, lc)
+	watchCtx, watchCancel := context.WithCancel(context.Background())
+	defer watchCancel()
+	go startNetworkWatcher(watchCtx, func() *local.Client {
+		app.mu.RLock()
+		defer app.mu.RUnlock()
+		return app.lc
+	})
+
+	ln := app.listenFunnel(srv, lc)
 	defer ln.Close()
 
-	go func() {
-		warmCert(lc, dnsName)
-		emit("READY=%s", app.publicBase)
-	}()
+	go app.warmCert(lc, dnsName)
 
 	httpSrv := &http.Server{
 		Handler:           app,

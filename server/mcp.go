@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -14,7 +17,7 @@ import (
 
 type rpcRequest struct {
 	JSONRPC string          `json:"jsonrpc"`
-	ID      any             `json:"id,omitempty"`
+	ID      json.RawMessage `json:"id,omitempty"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params,omitempty"`
 }
@@ -25,10 +28,10 @@ type rpcError struct {
 }
 
 type rpcResponse struct {
-	JSONRPC string    `json:"jsonrpc"`
-	ID      any       `json:"id"`
-	Result  any       `json:"result,omitempty"`
-	Error   *rpcError `json:"error,omitempty"`
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
 }
 
 var mcpTools = []map[string]any{
@@ -90,58 +93,97 @@ var mcpTools = []map[string]any{
 	},
 }
 
+func newSessionID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func isNotification(req rpcRequest) bool {
+	if len(bytes.TrimSpace(req.ID)) == 0 {
+		return true
+	}
+	if string(bytes.TrimSpace(req.ID)) == "null" && strings.HasPrefix(req.Method, "notifications/") {
+		return true
+	}
+	return false
+}
+
 func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 	setCORS(w)
-	if r.Method == http.MethodOptions {
+	switch r.Method {
+	case http.MethodOptions:
 		w.WriteHeader(http.StatusNoContent)
 		return
-	}
-	if r.Method == http.MethodDelete {
+	case http.MethodHead:
 		w.WriteHeader(http.StatusOK)
 		return
-	}
-	if r.Method == http.MethodGet {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Connection", "keep-alive")
-		flusher, ok := w.(http.Flusher)
-		if !ok {
-			http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-			return
-		}
-		_, _ = fmt.Fprint(w, ": connected\n\n")
-		flusher.Flush()
-		t := time.NewTicker(25 * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-r.Context().Done():
-				return
-			case <-t.C:
-				_, _ = fmt.Fprint(w, ": keep-alive\n\n")
-				flusher.Flush()
-			}
-		}
-	}
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	case http.MethodDelete:
+		w.WriteHeader(http.StatusOK)
+		return
+	case http.MethodGet:
+		// Per MCP Streamable HTTP spec, return 405 when server does not offer server-initiated SSE on GET.
+		// Keeping GET open forever causes clients probing the endpoint to hang until timeout.
+		w.Header().Set("Allow", "POST, DELETE, HEAD, OPTIONS")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method_not_allowed", "detail": "Use POST for MCP Streamable HTTP"})
+		return
+	case http.MethodPost:
+		// handled below
+	default:
+		w.Header().Set("Allow", "POST, DELETE, HEAD, OPTIONS")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method_not_allowed"})
 		return
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, 8<<20))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "read error"}})
+		writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "read error"}})
 		return
 	}
-	var req rpcRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "invalid json"}})
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "empty body"}})
 		return
 	}
 
-	if req.ID == nil && strings.HasPrefix(req.Method, "notifications/") {
+	// JSON-RPC batch support
+	if trimmed[0] == '[' {
+		var batch []rpcRequest
+		if err := json.Unmarshal(trimmed, &batch); err != nil {
+			writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "invalid json batch"}})
+			return
+		}
+		var resps []rpcResponse
+		for _, req := range batch {
+			if resp := s.dispatchRPC(r.Context(), w, req); resp != nil {
+				resps = append(resps, *resp)
+			}
+		}
+		if len(resps) == 0 {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		writeJSON(w, http.StatusOK, resps)
+		return
+	}
+
+	var req rpcRequest
+	if err := json.Unmarshal(trimmed, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, rpcResponse{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "invalid json"}})
+		return
+	}
+	resp := s.dispatchRPC(r.Context(), w, req)
+	if resp == nil {
 		w.WriteHeader(http.StatusAccepted)
 		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *MCPServer) dispatchRPC(ctx context.Context, w http.ResponseWriter, req rpcRequest) *rpcResponse {
+	log.Printf("[MCP] method=%q notif=%v", req.Method, isNotification(req))
+	if isNotification(req) {
+		return nil
 	}
 
 	switch req.Method {
@@ -153,39 +195,51 @@ func (s *MCPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(req.Params, &p) == nil && p.ProtocolVersion != "" {
 			proto = p.ProtocolVersion
 		}
-		writeJSON(w, http.StatusOK, rpcResponse{
+		w.Header().Set("Mcp-Session-Id", newSessionID())
+		return &rpcResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: map[string]any{
 				"protocolVersion": proto,
-				"capabilities":    map[string]any{"tools": map[string]any{}},
-				"serverInfo":      map[string]any{"name": "gh-mcp-android", "version": "1.0.0"},
+				"capabilities": map[string]any{
+					"tools": map[string]any{"listChanged": false},
+				},
+				"serverInfo": map[string]any{"name": "gh-mcp-android", "version": "1.0.3"},
 			},
-		})
+		}
 	case "ping":
-		writeJSON(w, http.StatusOK, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}})
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}}
 	case "tools/list":
-		writeJSON(w, http.StatusOK, rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": mcpTools}})
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"tools": mcpTools}}
+	case "resources/list":
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resources": []any{}}}
+	case "resources/templates/list":
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"resourceTemplates": []any{}}}
+	case "prompts/list":
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{"prompts": []any{}}}
 	case "tools/call":
 		var params struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
 		if err := json.Unmarshal(req.Params, &params); err != nil {
-			writeJSON(w, http.StatusOK, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "invalid params"}})
-			return
+			return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32602, Message: "invalid params"}}
 		}
-		text, isErr := s.callTool(r.Context(), params.Name, params.Arguments)
-		writeJSON(w, http.StatusOK, rpcResponse{
+		log.Printf("[MCP] tools/call %s", params.Name)
+		text, isErr := s.callTool(ctx, params.Name, params.Arguments)
+		return &rpcResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
 			Result: map[string]any{
 				"content": []map[string]any{{"type": "text", "text": text}},
 				"isError": isErr,
 			},
-		})
+		}
 	default:
-		writeJSON(w, http.StatusOK, rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "method not found: " + req.Method}})
+		if strings.HasPrefix(req.Method, "notifications/") {
+			return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}}
+		}
+		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32601, Message: "method not found: " + req.Method}}
 	}
 }
 

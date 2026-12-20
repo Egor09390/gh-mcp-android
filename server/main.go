@@ -78,8 +78,9 @@ func userLogf(format string, args ...any) {
 
 func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Mcp-Session-Id")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version")
+	w.Header().Set("Access-Control-Expose-Headers", "Mcp-Session-Id")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, HEAD, OPTIONS")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -115,22 +116,42 @@ func (s *MCPServer) isAuthorized(r *http.Request, pathSecret string) bool {
 	return false
 }
 
+func redactPath(p string) string {
+	if strings.HasPrefix(p, "/s/") {
+		rest := strings.TrimPrefix(p, "/s/")
+		parts := strings.SplitN(rest, "/", 2)
+		if len(parts) == 2 {
+			return "/s/***/" + parts[1]
+		}
+		return "/s/***"
+	}
+	return p
+}
+
 func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setCORS(w)
+	log.Printf("[HTTP] %s %s accept=%q ua=%q", r.Method, redactPath(r.URL.Path), r.Header.Get("Accept"), r.Header.Get("User-Agent"))
+
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	path := r.URL.Path
-	if path == "/" || path == "/health" {
+	if path == "/" || path == "/health" || path == "/health/" {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"service": "gh-mcp-android",
+			"version": "1.0.3",
 		})
 		return
 	}
-	if path == "/mcp" {
+	if path == "/mcp" || path == "/mcp/" {
 		if !s.isAuthorized(r, "") {
+			log.Printf("[HTTP] 401 unauthorized on %s", redactPath(path))
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
 			return
 		}
@@ -142,6 +163,7 @@ func (s *MCPServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		parts := strings.SplitN(rest, "/", 2)
 		if len(parts) == 2 && (parts[1] == "mcp" || parts[1] == "mcp/") {
 			if !s.isAuthorized(r, parts[0]) {
+				log.Printf("[HTTP] 401 unauthorized on /s/***/mcp")
 				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
 				return
 			}

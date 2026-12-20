@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +17,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -26,9 +29,13 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private EditText etGhToken, etSecret, etHostname, etAuthKey;
-    private CheckBox cbAutoStart;
+    private CheckBox cbAutoStart, cbPauseLogs;
     private TextView tvStatus, tvUrl, tvLogs;
     private Button btnAction, btnCopy;
+    private long lastLogVersion = -1;
+    private String lastStatus = "";
+    private String lastUrl = "";
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poller = new Runnable() {
         @Override
@@ -41,6 +48,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
@@ -48,16 +56,26 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.parseColor("#111318"));
+        scroll.setFillViewport(true);
+
+        final int basePad = dp(16);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(16);
-        root.setPadding(p, p, p, p);
+        root.setPadding(basePad, basePad, basePad, basePad);
         scroll.addView(root);
 
-        TextView title = label("GH MCP Server (tsnet Funnel)", 18, true, "#FFFFFF");
+        if (Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                root.setPadding(basePad + bars.left, basePad + bars.top, basePad + bars.right, basePad + bars.bottom);
+                return insets;
+            });
+        }
+
+        TextView title = label("GH MCP v1.0.3 (tsnet Funnel)", 18, true, "#FFFFFF");
         root.addView(title);
 
-        tvStatus = label("Status: Stopped", 14, false, "#93C5FD");
+        tvStatus = label("Status: Stopped", 14, true, "#93C5FD");
         root.addView(tvStatus);
 
         tvUrl = label("MCP URL: (not ready)", 13, false, "#86EFAC");
@@ -79,8 +97,7 @@ public class MainActivity extends Activity {
                 toast("URL not ready yet");
                 return;
             }
-            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("MCP URL", McpService.mcpUrl));
+            copyText("MCP URL", McpService.mcpUrl);
             toast("Copied MCP URL");
         });
         root.addView(btnCopy);
@@ -133,7 +150,30 @@ public class MainActivity extends Activity {
         btnRoot.setOnClickListener(v -> applyRootAntiKill());
         root.addView(btnRoot);
 
-        root.addView(label("Logs:", 13, true, "#9CA3AF"));
+        LinearLayout logBar = new LinearLayout(this);
+        logBar.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnCopyLogs = button("Copy Logs", "#374151");
+        btnCopyLogs.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btnCopyLogs.setOnClickListener(v -> {
+            copyText("GH MCP Logs", McpService.getLogs());
+            toast("Logs copied");
+        });
+        Button btnClearLogs = button("Clear", "#4B5563");
+        btnClearLogs.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.5f));
+        btnClearLogs.setOnClickListener(v -> {
+            McpService.clearLogs();
+            lastLogVersion = -1;
+            refreshUi();
+        });
+        logBar.addView(btnCopyLogs);
+        logBar.addView(btnClearLogs);
+        root.addView(logBar);
+
+        cbPauseLogs = new CheckBox(this);
+        cbPauseLogs.setText("Pause log refresh (for scrolling/selection)");
+        cbPauseLogs.setTextColor(Color.parseColor("#9CA3AF"));
+        root.addView(cbPauseLogs);
+
         tvLogs = new TextView(this);
         tvLogs.setTextColor(Color.parseColor("#CBD5E1"));
         tvLogs.setBackgroundColor(Color.parseColor("#0B0D10"));
@@ -144,6 +184,11 @@ public class MainActivity extends Activity {
         root.addView(tvLogs);
 
         setContentView(scroll);
+    }
+
+    private void copyText(String label, String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText(label, text));
     }
 
     private void applyRootAntiKill() {
@@ -168,15 +213,26 @@ public class MainActivity extends Activity {
     }
 
     private void refreshUi() {
-        tvStatus.setText("Status: " + McpService.statusText);
-        tvUrl.setText("MCP URL: " + (McpService.mcpUrl.isEmpty() ? "(not ready)" : McpService.mcpUrl));
+        if (!lastStatus.equals(McpService.statusText)) {
+            lastStatus = McpService.statusText;
+            tvStatus.setText("Status: " + lastStatus);
+        }
+        String u = McpService.mcpUrl.isEmpty() ? "(not ready)" : McpService.mcpUrl;
+        if (!lastUrl.equals(u)) {
+            lastUrl = u;
+            tvUrl.setText("MCP URL: " + lastUrl);
+        }
         if (!McpService.actionUrl.isEmpty()) {
             btnAction.setText(McpService.actionLabel.isEmpty() ? "Open URL" : McpService.actionLabel);
             btnAction.setVisibility(View.VISIBLE);
         } else {
             btnAction.setVisibility(View.GONE);
         }
-        tvLogs.setText(McpService.getLogs());
+        long ver = McpService.logVersion;
+        if (!cbPauseLogs.isChecked() && ver != lastLogVersion) {
+            lastLogVersion = ver;
+            tvLogs.setText(McpService.getLogs());
+        }
     }
 
     @Override

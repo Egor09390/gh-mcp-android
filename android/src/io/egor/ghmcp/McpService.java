@@ -29,6 +29,7 @@ public class McpService extends Service {
     public static volatile String mcpUrl = "";
     public static volatile String actionUrl = "";
     public static volatile String actionLabel = "";
+    public static volatile long logVersion = 0;
 
     private static final ArrayDeque<String> LOGS = new ArrayDeque<>();
 
@@ -39,8 +40,14 @@ public class McpService extends Service {
     private ConnectivityManager.NetworkCallback netCallback;
 
     public static synchronized void addLog(String line) {
-        if (LOGS.size() > 140) LOGS.removeFirst();
+        if (LOGS.size() > 250) LOGS.removeFirst();
         LOGS.addLast(line);
+        logVersion++;
+    }
+
+    public static synchronized void clearLogs() {
+        LOGS.clear();
+        logVersion++;
     }
 
     public static synchronized String getLogs() {

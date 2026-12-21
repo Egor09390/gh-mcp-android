@@ -5,7 +5,7 @@ if [ "$ARCH" != "arm64" ]; then
   abort "! Only arm64 devices are supported (detected: $ARCH)"
 fi
 
-ui_print "- Installing GH MCP Server (KernelSU Module, zero APK)"
+ui_print "- Installing GH MCP Server (KernelSU Module)"
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/ghmcp" 0 0 0755
@@ -35,5 +35,4 @@ else
   ui_print "- Preserved existing config & Tailscale state in $DATA_DIR"
 fi
 
-ui_print "- Done! Open WebUI in KSU Manager to configure & start."
-ui_print "- Future updates install live from WebUI (~3s, no reboot needed)."
+ui_print "- Done! Open WebUI in KernelSU Manager."

@@ -48,7 +48,7 @@ jobs:
           cd /tmp/gh-cli
           go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/server/gh" ./cmd/gh
 
-      - name: Package KernelSU Module ZIP
+      - name: Package KernelSU Module ZIP & update.json
         run: |
           STAGE="$GITHUB_WORKSPACE/build/ksu-stage"
           rm -rf "$STAGE"
@@ -59,21 +59,45 @@ jobs:
           cp server/ghmcp "$STAGE/bin/ghmcp"
           cp server/gh "$STAGE/bin/gh"
 
-          sed -i "s/^version=.*/version=${{ steps.ver.outputs.tag }}/" "$STAGE/module.prop"
-          sed -i "s/^versionCode=.*/versionCode=${{ steps.ver.outputs.vcode }}/" "$STAGE/module.prop"
+          TAG="${{ steps.ver.outputs.tag }}"
+          VCODE="${{ steps.ver.outputs.vcode }}"
+
+          sed -i "s/^version=.*/version=$TAG/" "$STAGE/module.prop"
+          sed -i "s/^versionCode=.*/versionCode=$VCODE/" "$STAGE/module.prop"
 
           chmod 755 "$STAGE/bin/ghmcp" "$STAGE/bin/gh" "$STAGE/ctl.sh" "$STAGE/service.sh" "$STAGE/action.sh" "$STAGE/uninstall.sh"
 
           mkdir -p "$GITHUB_WORKSPACE/dist"
           (cd "$STAGE" && zip -r -9 "$GITHUB_WORKSPACE/dist/gh-mcp-ksu-arm64.zip" .)
-          ls -lh "$GITHUB_WORKSPACE/dist/gh-mcp-ksu-arm64.zip"
+
+          cat > "$GITHUB_WORKSPACE/dist/changelog.md" <<EOF
+          ### GH MCP $TAG
+          - Pure KernelSU ARM64 module (Tailscale tsnet Funnel + gh CLI v2.108.0 + Codespaces SSH)
+          - Native zero-reboot live updates via KernelSU Manager
+          EOF
+
+          DL_BASE="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          cat > "$GITHUB_WORKSPACE/dist/update.json" <<EOF
+          {
+            "version": "$TAG",
+            "versionCode": $VCODE,
+            "zipUrl": "${DL_BASE}/gh-mcp-ksu-arm64.zip",
+            "changelog": "${DL_BASE}/changelog.md"
+          }
+          EOF
+
+          ls -lh "$GITHUB_WORKSPACE/dist/"
+          cat "$GITHUB_WORKSPACE/dist/update.json"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          gh release create "$TAG" dist/gh-mcp-ksu-arm64.zip \
+          gh release create "$TAG" \
+            dist/gh-mcp-ksu-arm64.zip \
+            dist/update.json \
+            dist/changelog.md \
             --title "GH MCP KernelSU Module $TAG" \
-            --notes "Pure KernelSU ARM64 module (zero APK): Tailscale tsnet Funnel, GitHub CLI v2.108.0, pure-Go Codespaces SSH, built-in WebUI, and live zero-reboot hot-updater." \
+            --notes "Pure KernelSU ARM64 module (zero APK): Tailscale tsnet Funnel, GitHub CLI v2.108.0, pure-Go Codespaces SSH, minimalist WebUI, and native KernelSU updateJson support." \
             --latest

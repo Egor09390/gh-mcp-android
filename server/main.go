@@ -268,10 +268,6 @@ func main() {
 		case "version", "--version", "-v":
 			fmt.Println(appVersion)
 			return
-		case "check-update":
-			os.Exit(runCheckUpdate())
-		case "self-update":
-			os.Exit(runSelfUpdate())
 		}
 	}
 

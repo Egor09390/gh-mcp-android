@@ -79,7 +79,6 @@
     flex-direction: column;
   }
 
-  /* Top bar */
   .topbar {
     display: flex;
     align-items: center;
@@ -126,15 +125,14 @@
   .icon-circle:active { transform: scale(0.93); }
   .icon-circle svg { width: 20px; height: 20px; }
 
-  /* Center hero card */
   .hero {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 28px;
-    padding: 30px 22px 24px;
+    padding: 32px 22px 24px;
     text-align: center;
     box-shadow: var(--shadow);
-    margin-bottom: 16px;
+    margin-bottom: 14px;
   }
 
   .orb {
@@ -175,7 +173,6 @@
     min-height: 20px;
   }
 
-  /* Primary hero button */
   .primary-btn {
     width: 100%;
     border: 0;
@@ -201,11 +198,6 @@
     color: var(--text);
   }
 
-  .primary-btn.green-style {
-    background: var(--green);
-    color: #052e1e;
-  }
-
   .sub-link-btn {
     margin-top: 12px;
     border: 0;
@@ -217,73 +209,41 @@
     cursor: pointer;
   }
 
-  /* Secondary 2-button grid */
-  .quick-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  .tile-btn {
-    position: relative;
+  .link-card-btn {
+    width: 100%;
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--text);
     border-radius: 22px;
-    padding: 18px 14px;
+    padding: 16px 18px;
     text-align: left;
     cursor: pointer;
     box-shadow: var(--shadow);
     display: flex;
-    flex-direction: column;
-    gap: 10px;
+    align-items: center;
+    gap: 14px;
     transition: transform .12s ease, opacity .15s ease;
   }
 
-  .tile-btn:active { transform: scale(0.97); }
-  .tile-btn:disabled { opacity: 0.45; cursor: default; }
+  .link-card-btn:active { transform: scale(0.98); }
+  .link-card-btn:disabled { opacity: 0.45; cursor: default; }
 
   .tile-icon {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
-    background: var(--surface-soft);
-    color: var(--text);
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: var(--green-bg);
+    color: var(--green);
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
   }
 
-  .tile-icon svg { width: 19px; height: 19px; }
-  .tile-icon.accent { background: var(--blue-bg); color: var(--blue); }
-  .tile-icon.green { background: var(--green-bg); color: var(--green); }
+  .tile-icon svg { width: 20px; height: 20px; }
+  .tile-label { font-size: 15px; font-weight: 600; letter-spacing: -0.15px; }
+  .tile-hint { font-size: 13px; color: var(--muted); }
 
-  .tile-label {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.15px;
-  }
-
-  .tile-hint {
-    font-size: 12px;
-    color: var(--muted);
-    margin-top: -6px;
-  }
-
-  .upd-dot {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 4px var(--blue-bg);
-    display: none;
-  }
-  .upd-dot.visible { display: block; }
-
-  /* Settings bottom sheet */
   .backdrop {
     position: fixed;
     inset: 0;
@@ -328,11 +288,7 @@
     margin-bottom: 18px;
   }
 
-  .sheet-title {
-    font-size: 19px;
-    font-weight: 700;
-    margin: 0;
-  }
+  .sheet-title { font-size: 19px; font-weight: 700; margin: 0; }
 
   .close-btn {
     width: 34px;
@@ -357,10 +313,7 @@
     margin-bottom: 6px;
   }
 
-  .input-row {
-    display: flex;
-    gap: 8px;
-  }
+  .input-row { display: flex; gap: 8px; }
 
   input[type="text"], input[type="password"] {
     width: 100%;
@@ -386,7 +339,6 @@
     white-space: nowrap;
   }
 
-  /* iOS / One UI style toggle */
   .toggle-row {
     display: flex;
     align-items: center;
@@ -399,12 +351,7 @@
   .toggle-label { font-size: 14px; font-weight: 600; }
   .toggle-sub { font-size: 12px; color: var(--muted); }
 
-  .switch {
-    position: relative;
-    width: 48px;
-    height: 28px;
-    flex-shrink: 0;
-  }
+  .switch { position: relative; width: 48px; height: 28px; flex-shrink: 0; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .slider {
     position: absolute;
@@ -429,7 +376,6 @@
   .switch input:checked + .slider { background: var(--green); }
   .switch input:checked + .slider::before { transform: translateX(20px); }
 
-  /* Collapsible advanced section */
   details.adv {
     margin-bottom: 18px;
     background: var(--input-bg);
@@ -449,12 +395,7 @@
   details.adv summary::-webkit-details-marker { display: none; }
   details.adv[open] summary { margin-bottom: 14px; color: var(--text); }
 
-  .adv-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-top: 8px;
-  }
+  .adv-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .adv-btn {
     flex: 1;
     min-width: 120px;
@@ -468,10 +409,7 @@
     cursor: pointer;
   }
 
-  .log-panel {
-    margin-top: 12px;
-    display: none;
-  }
+  .log-panel { margin-top: 12px; display: none; }
   .log-panel.open { display: block; }
   .log-pre {
     background: #090c12;
@@ -536,33 +474,20 @@
     <button class="sub-link-btn" id="btnSubAction" style="display:none"></button>
   </main>
 
-  <section class="quick-grid">
-    <button class="tile-btn" id="btnCopyUrl" disabled>
-      <div class="tile-icon green">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="9" y="9" width="13" height="13" rx="3"/>
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-        </svg>
-      </div>
-      <div class="tile-label" id="copyLabel">Ссылка</div>
-      <div class="tile-hint" id="copyHint">Скопировать для ИИ</div>
-    </button>
-
-    <button class="tile-btn" id="btnUpdate">
-      <span class="upd-dot" id="updDot"></span>
-      <div class="tile-icon accent">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="23 4 23 10 17 10"/>
-          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
-        </svg>
-      </div>
-      <div class="tile-label" id="updLabel">Обновить</div>
-      <div class="tile-hint" id="updHint">Без перезагрузки</div>
-    </button>
-  </section>
+  <button class="link-card-btn" id="btnCopyUrl" disabled>
+    <div class="tile-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="3"/>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+      </svg>
+    </div>
+    <div>
+      <div class="tile-label" id="copyLabel">Ссылка для ИИ</div>
+      <div class="tile-hint" id="copyHint">Ждём запуска</div>
+    </div>
+  </button>
 </div>
 
-<!-- Settings Sheet -->
 <div class="backdrop" id="backdrop"></div>
 <div class="sheet" id="sheet">
   <div class="grabber"></div>
@@ -646,8 +571,6 @@
   let currentPublicBase = '';
   let currentActionUrl = '';
   let currentActionLabel = '';
-  let availableUpdateTag = '';
-  let busy = false;
 
   const ICONS = {
     power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
@@ -671,7 +594,7 @@
   function ksuExec(cmd) {
     return new Promise((resolve, reject) => {
       if (!window.ksu || typeof window.ksu.exec !== 'function') {
-        reject(new Error('Откройте через WebUI в KSU Manager'));
+        reject(new Error('Откройте через WebUI в KernelSU Manager'));
         return;
       }
       const name = '__ghmcp_cb_' + Date.now() + '_' + (++cbSeq);
@@ -786,7 +709,7 @@
       orb.classList.add('error');
       icon.innerHTML = ICONS.alert;
       title.textContent = 'Ошибка запуска';
-      sub.textContent = 'Откройте настройки → Дополнительно → Журнал';
+      sub.textContent = 'Настройки → Дополнительно → Журнал';
       btnMain.textContent = 'Повторить';
     } else {
       orb.classList.add('starting');
@@ -798,7 +721,7 @@
     }
 
     btnCopy.disabled = !currentMcpUrl;
-    document.getElementById('copyHint').textContent = currentMcpUrl ? 'Скопировать для ИИ' : 'Ждём запуска';
+    document.getElementById('copyHint').textContent = currentMcpUrl ? 'Нажмите, чтобы скопировать' : 'Ждём запуска';
   }
 
   async function refreshStatus() {
@@ -837,73 +760,6 @@
     } catch (_) {}
   }
 
-  async function checkUpdateQuiet() {
-    try {
-      const r = await ksuExec(`sh ${CTL} check-update`);
-      if (r.errno !== 0 || !r.stdout.trim()) return;
-      const info = JSON.parse(r.stdout.trim());
-      if (info.has_update && info.latest) {
-        availableUpdateTag = info.latest;
-        document.getElementById('updDot').classList.add('visible');
-        document.getElementById('updHint').textContent = 'Доступна ' + info.latest;
-      } else if (!info.error) {
-        availableUpdateTag = '';
-        document.getElementById('updDot').classList.remove('visible');
-        document.getElementById('updHint').textContent = 'Актуально';
-      }
-    } catch (_) {}
-  }
-
-  async function runHotUpdate() {
-    if (busy) return;
-    busy = true;
-    const btn = document.getElementById('btnUpdate');
-    const lbl = document.getElementById('updLabel');
-    const hint = document.getElementById('updHint');
-    btn.disabled = true;
-
-    try {
-      if (!availableUpdateTag) {
-        lbl.textContent = 'Проверяю…';
-        hint.textContent = 'Ищем новую версию';
-        const chk = await ksuExec(`sh ${CTL} check-update`);
-        const info = JSON.parse((chk.stdout || '{}').trim() || '{}');
-        if (info.error) {
-          toast('Не удалось проверить');
-          hint.textContent = 'Повторить позже';
-          return;
-        }
-        if (!info.has_update) {
-          toast('У вас последняя версия');
-          hint.textContent = 'Актуально';
-          return;
-        }
-        availableUpdateTag = info.latest;
-      }
-
-      lbl.textContent = 'Обновляю…';
-      hint.textContent = 'Пара секунд, без ребута';
-      const res = await ksuExec(`sh ${CTL} update`);
-      const out = JSON.parse((res.stdout || '{}').trim() || '{}');
-      if (out.ok) {
-        toast('Обновлено до ' + out.updated_to);
-        hint.textContent = 'Готово!';
-        setTimeout(() => location.reload(), 700);
-      } else {
-        toast('Ошибка обновления');
-        hint.textContent = out.error || 'Попробуйте снова';
-      }
-    } catch (e) {
-      toast('Ошибка обновления');
-      hint.textContent = 'Попробуйте снова';
-    } finally {
-      lbl.textContent = 'Обновить';
-      btn.disabled = false;
-      busy = false;
-    }
-  }
-
-  // Event listeners
   document.getElementById('btnOpenSettings').addEventListener('click', openSheet);
   document.getElementById('btnCloseSettings').addEventListener('click', closeSheet);
   document.getElementById('backdrop').addEventListener('click', closeSheet);
@@ -946,10 +802,8 @@
     const lbl = document.getElementById('copyLabel');
     lbl.textContent = 'Скопировано ✓';
     toast('Ссылка скопирована');
-    setTimeout(() => { lbl.textContent = 'Ссылка'; }, 1800);
+    setTimeout(() => { lbl.textContent = 'Ссылка для ИИ'; }, 1800);
   });
-
-  document.getElementById('btnUpdate').addEventListener('click', runHotUpdate);
 
   document.getElementById('btnToggleToken').addEventListener('click', (e) => {
     const inp = document.getElementById('inGhToken');
@@ -1022,10 +876,8 @@
     toast('Очищено');
   });
 
-  // Boot
   loadConfig();
   refreshStatus();
-  setTimeout(checkUpdateQuiet, 1500);
   setInterval(refreshStatus, 2200);
 })();
 </script>

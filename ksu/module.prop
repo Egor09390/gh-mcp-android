@@ -3,5 +3,5 @@ name=GH MCP Server
 version=v2.0.0
 versionCode=200
 author=Egor09390
-description=Root background GitHub MCP server (gh CLI + pure-Go Codespaces SSH) over Tailscale tsnet Funnel with WebUI and zero-reboot hot-update. Zero APK.
-updateJson=https://raw.githubusercontent.com/Egor09390/gh-mcp-android/main/update.json
+description=Root background GitHub MCP server (gh CLI + pure-Go Codespaces SSH) over Tailscale tsnet Funnel with WebUI. Zero APK.
+updateJson=https://github.com/Egor09390/gh-mcp-android/releases/latest/download/update.json

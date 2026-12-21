@@ -49,7 +49,6 @@ cmd_start() {
     return 0
   fi
 
-  # Keep log bounded (~256KB)
   if [ -f "$LOG_FILE" ]; then
     sz="$(wc -c < "$LOG_FILE" 2>/dev/null || echo 0)"
     if [ "$sz" -gt 262144 ]; then
@@ -130,28 +129,6 @@ cmd_save_config_b64() {
   echo "saved"
 }
 
-cmd_check_update() {
-  load_conf
-  export GH_TOKEN="$GH_TOKEN"
-  "$MODDIR/bin/ghmcp" check-update
-}
-
-cmd_update() {
-  load_conf
-  export MODDIR="$MODDIR"
-  export DATA_DIR="$DATA_DIR"
-  export GH_TOKEN="$GH_TOKEN"
-  out="$("$MODDIR/bin/ghmcp" self-update)"
-  rc=$?
-  if [ "$rc" -ne 0 ]; then
-    echo "$out"
-    return "$rc"
-  fi
-  # Restart using the newly swapped ctl.sh and binary!
-  sh "$MODDIR/ctl.sh" restart >/dev/null 2>&1
-  echo "$out"
-}
-
 case "${1:-}" in
   start) cmd_start ;;
   stop) cmd_stop ;;
@@ -161,7 +138,5 @@ case "${1:-}" in
   save-config-b64) cmd_save_config_b64 "$2" ;;
   logs) tail -n "${2:-150}" "$LOG_FILE" 2>/dev/null || true ;;
   clear-logs) : > "$LOG_FILE"; echo "cleared" ;;
-  check-update) cmd_check_update ;;
-  update) cmd_update ;;
-  *) echo "usage: ctl.sh {start|stop|restart|status|get-config|save-config-b64|logs|clear-logs|check-update|update}" >&2; exit 2 ;;
+  *) echo "usage: ctl.sh {start|stop|restart|status|get-config|save-config-b64|logs|clear-logs}" >&2; exit 2 ;;
 esac
